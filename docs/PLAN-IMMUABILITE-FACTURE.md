@@ -46,9 +46,20 @@ Deux tables nouvelles, remplies à l'émission :
 - `FactureSection` : `factureId`, `companyId`, `ordre`, `titre`.
 - `FactureLigne` : `factureSectionId`, `companyId`, `ordre`, `libelle`, `tag`,
   `quantite`, `prixUnit`, `total`, `tauxIndexation`, `montantIndexation`,
-  `horsMarge`, `horsCS`, **`offert` + valeur offerte** (C-LIGNE-OFFERTE,
-  02/11/2026 — si livré avant le chantier), plus pour une récap
-  `sourceDevisId`, `sourceDevisNumero`, `sourceDevisObjet`.
+  `horsMarge`, `horsCS`, plus pour une récap `sourceDevisId`,
+  `sourceDevisNumero` (l'objet du devis va dans `libelle`).
+  **Marqueur « Offert »** (C-LIGNE-OFFERTE) : **pas dans le commit 1** ; il
+  sera ajouté au gel (`FactureLigne.offert` + valeur offerte, migration
+  additive) quand le ticket arrivera.
+
+**Implémenté le 12/11/2026 (commit 1)** — choix : on fige les **entrées** du
+rendu (valeurs du devis + `snapshotDevisTotalHt`, base du prorata) plutôt que
+les montants recalculés ; le rendu applique la même formule qu'aujourd'hui sur
+des entrées qui ne bougent plus. Vérifié : texte du PDF identique en direct et
+figé sur F26122, F26123 (mono), F26134, F26013 (récap), FAV-26084 (avoir).
+Lecture unique : `factureView` (src/lib/facture-snapshot.ts) pour le PDF, le
+Factur-X, l'envoi, la relance et la page détail ; `exportClient` pour les
+exports.
 
 Règle : on fige **les valeurs telles qu'affichées** (prix unitaire et total
 déjà ramenés au prorata et arrondis comme aujourd'hui), pas les valeurs du

@@ -1,4 +1,5 @@
 import { requireAuth, handleAuthError } from "@/lib/auth";
+import { exportClient } from "@/lib/facture-snapshot";
 import { prisma } from "@/lib/prisma";
 
 function parseRange(url: URL): { debut: Date; fin: Date } {
@@ -73,8 +74,8 @@ export async function GET(req: Request) {
           f.numero,
           fmtDate(f.dateEmission),
           fmtDate(f.dateEcheance),
-          f.client.name,
-          f.client.siret ?? "",
+          exportClient(f).name,
+          exportClient(f).siret ?? "",
           f.type,
           fmtNum(f.totalHt),
           fmtNum(f.tva),

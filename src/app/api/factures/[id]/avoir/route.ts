@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { toPdfAccentKey } from "@/lib/pdf-accent";
 import { mentionsEmetteurFromCompany } from "@/lib/mentions-legales";
+import { buildFactureSnapshot, isFrozen } from "@/lib/facture-snapshot";
 
 /**
  * POST /api/factures/[id]/avoir
@@ -19,6 +20,10 @@ export async function POST(
 
     const facture = await prisma.facture.findFirst({
       where: { id, companyId: user.companyId },
+      include: {
+        client: true,
+        devis: { select: { numero: true, objet: true, totalHt: true } },
+      },
     });
 
     if (!facture) {
@@ -89,6 +94,35 @@ export async function POST(
             siret: true,
           },
         });
+    // IMMUABILITE-FACTURE : l'avoir est émis dès sa création, il est figé
+    // aussitôt. Il reprend le client et la référence devis de la facture
+    // qu'il annule — version figée si elle l'est, sinon en direct. Rendu :
+    // une ligne unique (pas de sections).
+    const avoirSnapshot = buildFactureSnapshot({
+      client: facture.client,
+      devis: isFrozen(facture)
+        ? facture.snapshotDevisNumero !== null || facture.snapshotDevisTotalHt !== null
+          ? { numero: facture.snapshotDevisNumero, objet: facture.snapshotDevisObjet ?? "", totalHt: facture.snapshotDevisTotalHt ?? 0, sections: [] }
+          : null
+        : facture.devis
+          ? { ...facture.devis, sections: [] }
+          : null,
+      recap: null,
+      at: new Date(),
+    });
+    const avoirScalars = isFrozen(facture)
+      ? {
+          ...avoirSnapshot.scalars,
+          clientNom: facture.clientNom ?? facture.client.name,
+          clientAdresse: facture.clientAdresse ?? "",
+          clientCodePostal: facture.clientCodePostal ?? "",
+          clientVille: facture.clientVille ?? "",
+          clientSiret: facture.clientSiret,
+          clientSiren: facture.clientSiren,
+          clientTvaIntra: facture.clientTvaIntra,
+          clientEmail: facture.clientEmail,
+        }
+      : avoirSnapshot.scalars;
 
     const avoir = await prisma.facture.create({
       data: {
@@ -133,6 +167,7 @@ export async function POST(
         nomEmetteur: facture.nomEmetteur,
         adresseEmetteur: facture.adresseEmetteur,
         emiseAt: new Date(),
+        ...avoirScalars,
         // C-PDF-ACCENT-PAR-COMPANY : l'avoir reprend l'accent de la facture
         // qu'il annule (pièces appariées) ; à défaut, le réglage actuel.
         pdfAccent: toPdfAccentKey(facture.pdfAccent ?? companyAccent?.pdfAccent),

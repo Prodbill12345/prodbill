@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 
 import { requireAuth, handleAuthError } from "@/lib/auth";
+import { factureView, DEVIS_VIEW_SELECT, RECAP_LINKS_SELECT, SNAPSHOT_SECTIONS_INCLUDE } from "@/lib/facture-snapshot";
 import { facturePdfFilename } from "@/lib/pdf-filename";
 import { resolveFacturePdfAccent } from "@/lib/pdf-accent";
 import { prisma } from "@/lib/prisma";
@@ -27,33 +28,11 @@ export async function POST(
         where: { id, companyId: user.companyId },
         include: {
           client: true,
-          devis: {
-            select: {
-              numero: true,
-              objet: true,
-              totalHt: true,
-              sections: {
-                orderBy: { ordre: "asc" },
-                select: {
-                  id: true,
-                  titre: true,
-                  ordre: true,
-                  lignes: {
-                    orderBy: { ordre: "asc" },
-                    select: {
-                      id: true,
-                      libelle: true,
-                      tag: true,
-                      quantite: true,
-                      prixUnit: true,
-                      total: true,
-                      tauxIndexation: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
+          // IMMUABILITE-FACTURE : même vue devis que le PDF téléchargé
+          // (horsMarge / horsCS compris), devis d'une récap, sections figées.
+          devis: { select: DEVIS_VIEW_SELECT },
+          devisLinks: RECAP_LINKS_SELECT,
+          snapshotSections: SNAPSHOT_SECTIONS_INCLUDE,
         },
       }),
       prisma.company.findUnique({
@@ -84,10 +63,15 @@ export async function POST(
     }
 
     // Générer le PDF
-    const devisNormalized = facture.devis
-      ? { ...facture.devis, numero: facture.devis.numero ?? "" }
-      : null;
-    const factureForPdf = { ...facture, devis: devisNormalized, logoUrl: company?.logoUrl ?? null };
+    // IMMUABILITE-FACTURE : vue figée si la pièce l'est, sinon en direct.
+    const view = factureView(facture);
+    const factureForPdf = {
+      ...facture,
+      client: view.client,
+      devis: view.devis,
+      devisList: view.devisList,
+      logoUrl: company?.logoUrl ?? null,
+    };
     const pdfBuffer = Buffer.from(
       await renderToBuffer(React.createElement(FacturePdf, {
         facture: factureForPdf,
@@ -112,8 +96,8 @@ export async function POST(
       pdfFilename: facturePdfFilename({
         numero: facture.numero,
         objet: facture.objet,
-        client: facture.client,
-        devis: facture.devis ? { objet: facture.devis.objet } : null,
+        client: view.client,
+        devis: view.devis ? { objet: view.devis.objet } : null,
       }),
       totalTtc: facture.totalTtc,
       dateEcheance: facture.dateEcheance ?? new Date(),

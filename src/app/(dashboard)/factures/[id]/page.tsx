@@ -11,7 +11,8 @@ import { StatusBadge } from "@/components/brand/StatusBadge";
 import { FACTURE_STATUT_TONE } from "@/design/status";
 import { formatFactureNumero } from "@/lib/facture-numero";
 import { BoldText } from "@/components/shared/BoldText";
-import { isRecapFacture, buildRecapDevisList } from "@/lib/facture-recap-view";
+import { isRecapFacture } from "@/lib/facture-recap-view";
+import { factureView, SNAPSHOT_SECTIONS_INCLUDE } from "@/lib/facture-snapshot";
 import { FactureActions } from "@/components/factures/FactureActions";
 import { missingClientAddressFields } from "@/lib/client-adresse";
 import { FactureBdcField } from "@/components/factures/FactureBdcField";
@@ -83,6 +84,8 @@ export default async function FactureDetailPage({
           devis: { select: { id: true, numero: true, objet: true, totalHt: true, remise: true } },
         },
       },
+      // IMMUABILITE-FACTURE : sections / lignes figées à l'émission.
+      snapshotSections: SNAPSHOT_SECTIONS_INCLUDE,
       paiements: { orderBy: { date: "desc" } },
       relances: { orderBy: { sentAt: "desc" } },
     },
@@ -93,7 +96,12 @@ export default async function FactureDetailPage({
   // #99 : récap = devisId non renseigné + ≥ 2 devis liés. Une ligne par devis
   // (HT NET = totalHt - remise), sans décomposition CS/FG/marge.
   const isRecap = isRecapFacture(facture.devisId, facture.devisLinks.length);
-  const recapDevis = isRecap ? buildRecapDevisList(facture.devisLinks) : [];
+  // IMMUABILITE-FACTURE : vue figée si la pièce l'est, sinon en direct
+  // (rendu inchangé). Lien devis et BDC client restent ceux du devis en direct.
+  const view = factureView(facture);
+  const devisView = view.devis;
+  const clientView = view.client;
+  const recapDevis = isRecap ? view.devisList ?? [] : [];
 
   const totalPaye = facture.paiements.reduce((s, p) => s + p.montant, 0);
   const resteAPayer = facture.totalTtc - totalPaye;
@@ -138,19 +146,19 @@ export default async function FactureDetailPage({
                 </span>
               )}
             </div>
-            {facture.devis && !isRecap && (
+            {devisView && !isRecap && (
               <p className="text-brand-ink-muted mt-1">
                 Réf. devis :{" "}
                 <Link
-                  href={`/devis/${facture.devis.id}`}
+                  href={`/devis/${devisView.id}`}
                   className="text-brand-blue hover:text-brand-blue"
                 >
-                  {facture.devis.numero}
+                  {devisView.numero}
                 </Link>
                 {/* Objet live du devis seulement si la facture n'a pas son
                     propre objet (pièces antérieures à la feature : rendu
                     inchangé) — sinon affiché ci-dessous, sans doublon. */}
-                {!facture.objet && <> — {facture.devis.objet}</>}
+                {!facture.objet && <> — {devisView.objet}</>}
               </p>
             )}
             {isRecap && (
@@ -196,14 +204,14 @@ export default async function FactureDetailPage({
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-medium text-brand-ink">
-                  {facture.client.name}
+                  {clientView.name}
                 </p>
                 <p className="text-sm text-brand-ink-muted mt-0.5">
-                  {facture.client.email}
+                  {clientView.email}
                 </p>
-                {facture.client.siret && (
+                {clientView.siret && (
                   <p className="text-xs text-brand-ink-muted font-mono mt-1">
-                    SIRET {facture.client.siret}
+                    SIRET {clientView.siret}
                   </p>
                 )}
               </div>
@@ -227,25 +235,25 @@ export default async function FactureDetailPage({
             {/* BDC client reçu — fichier uploadé sur le devis source.
                 Lecture seule ici : la modif passe par /devis/[id]/modifier.
                 Ticket #79. */}
-            {facture.devis?.bdcClientUrl && (
+            {devisView?.bdcClientUrl && (
               <div className="mt-3 flex items-center gap-2 px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] bg-brand-surface">
                 <FileText className="w-4 h-4 text-brand-ink-muted shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-brand-ink-muted leading-tight">BDC client (fichier)</p>
                   <p
                     className="text-sm text-brand-ink truncate"
-                    title={facture.devis.bdcClientFilename ?? ""}
+                    title={devisView.bdcClientFilename ?? ""}
                   >
-                    {facture.devis.bdcClientFilename}
-                    {facture.devis.bdcClientUploadedAt && (
+                    {devisView.bdcClientFilename}
+                    {devisView.bdcClientUploadedAt && (
                       <span className="ml-2 text-xs text-brand-ink-muted">
-                        · uploadé le {formatDate(facture.devis.bdcClientUploadedAt)}
+                        · uploadé le {formatDate(devisView.bdcClientUploadedAt)}
                       </span>
                     )}
                   </p>
                 </div>
                 <a
-                  href={facture.devis.bdcClientUrl}
+                  href={devisView.bdcClientUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-brand-blue hover:bg-status-info-bg rounded transition-colors"
@@ -339,11 +347,11 @@ export default async function FactureDetailPage({
                 </tbody>
               </table>
             </div>
-          ) : facture.devis && facture.devis.sections.length > 0 ? (
+          ) : devisView && devisView.sections.length > 0 ? (
             (() => {
               const ratio =
-                facture.devis!.totalHt > 0
-                  ? facture.totalHt / facture.devis!.totalHt
+                devisView!.totalHt > 0
+                  ? facture.totalHt / devisView!.totalHt
                   : 1;
               return (
                 <>
@@ -351,16 +359,16 @@ export default async function FactureDetailPage({
                     <div className="px-5 py-3.5 border-b border-brand-rule bg-brand-surface/50 flex items-center justify-between">
                       <h4 className="font-semibold text-brand-ink">
                         {facture.type === "ACOMPTE"
-                          ? `Acompte ${Math.round(ratio * 100)}% sur devis n° ${facture.devis!.numero}`
-                          : `Solde sur devis n° ${facture.devis!.numero}`}
+                          ? `Acompte ${Math.round(ratio * 100)}% sur devis n° ${devisView!.numero}`
+                          : `Solde sur devis n° ${devisView!.numero}`}
                       </h4>
-                      {facture.devis!.objet && (
+                      {devisView!.objet && (
                         <span className="text-sm text-brand-ink-muted">
-                          {facture.devis!.objet}
+                          {devisView!.objet}
                         </span>
                       )}
                     </div>
-                    {facture.devis!.sections.map((section) => (
+                    {devisView!.sections.map((section) => (
                       <div key={section.id} className="border-t border-brand-rule">
                         <div className="px-5 py-2.5 bg-brand-surface/40 text-xs font-semibold text-brand-ink-muted uppercase tracking-wider">
                           {section.titre}
@@ -430,8 +438,8 @@ export default async function FactureDetailPage({
                 <tbody>
                   <tr className="border-t border-brand-rule">
                     <td className="px-5 py-4 text-sm text-brand-ink">
-                      {isAvoir && facture.devis
-                        ? `Avoir sur devis n° ${facture.devis.numero}`
+                      {isAvoir && devisView
+                        ? `Avoir sur devis n° ${devisView.numero}`
                         : FACTURE_TYPE_LABELS[facture.type]}
                     </td>
                     <td className="px-5 py-4 text-sm text-right tabular-nums font-medium text-brand-ink">

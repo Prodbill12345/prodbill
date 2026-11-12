@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { FacturePdf } from "@/components/factures/FacturePdf";
 import { facturePdfFilename, contentDisposition } from "@/lib/pdf-filename";
-import { isRecapFacture, buildRecapDevisList } from "@/lib/facture-recap-view";
+import { factureView, SNAPSHOT_SECTIONS_INCLUDE } from "@/lib/facture-snapshot";
 import React from "react";
 
 export async function GET(
@@ -61,6 +61,8 @@ export async function GET(
               devis: { select: { id: true, numero: true, objet: true, totalHt: true, remise: true } },
             },
           },
+          // IMMUABILITE-FACTURE : sections / lignes figées à l'émission.
+          snapshotSections: SNAPSHOT_SECTIONS_INCLUDE,
         },
       }),
       prisma.company.findUnique({
@@ -84,19 +86,15 @@ export async function GET(
       return Response.json({ error: "Facture introuvable" }, { status: 404 });
     }
 
-    // Normalise devis.numero (string | null → string) pour satisfaire FactureForPdf
-    const devisNormalized = facture.devis
-      ? { ...facture.devis, numero: facture.devis.numero ?? "" }
-      : null;
-    // #99 : récap = devisId non renseigné + ≥ 2 devis liés. Une ligne par devis
-    // (HT NET = totalHt - remise). Mono (1 lien) → on garde le rendu par section.
-    const devisList = isRecapFacture(facture.devisId, facture.devisLinks.length)
-      ? buildRecapDevisList(facture.devisLinks)
-      : null;
+    // IMMUABILITE-FACTURE : vue figée si la pièce l'est, sinon en direct
+    // (numéro de devis normalisé, récap = une ligne par devis au HT net) —
+    // rendu identique à avant pour les pièces non figées.
+    const view = factureView(facture);
     const factureWithLogo = {
       ...facture,
-      devis: devisNormalized,
-      devisList,
+      client: view.client,
+      devis: view.devis,
+      devisList: view.devisList,
       logoUrl: company?.logoUrl ?? null,
     };
 
@@ -113,8 +111,8 @@ export async function GET(
     const filename = facturePdfFilename({
       numero: facture.numero,
       objet: facture.objet,
-      client: facture.client,
-      devis: facture.devis ? { objet: facture.devis.objet } : null,
+      client: view.client,
+      devis: view.devis ? { objet: view.devis.objet } : null,
     });
 
     if (docIds.length === 0) {

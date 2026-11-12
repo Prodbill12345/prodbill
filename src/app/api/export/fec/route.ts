@@ -1,4 +1,5 @@
 import { requireAuth, handleAuthError } from "@/lib/auth";
+import { exportClient } from "@/lib/facture-snapshot";
 import { scopedPrisma } from "@/lib/scoped-prisma";
 
 /**
@@ -108,8 +109,10 @@ export async function GET(req: Request) {
     for (const f of factures) {
       const dateEcr = fecDate(f.dateEmission);
       const pieceDate = fecDate(f.dateEmission);
-      const cptClient = compte411(f.client.siret);
-      const libClient = f.client.name.toUpperCase().slice(0, 35);
+      // IMMUABILITE-FACTURE : client figé si la pièce l'est (compte 411 stable).
+      const cli = exportClient(f);
+      const cptClient = compte411(cli.siret);
+      const libClient = cli.name.toUpperCase().slice(0, 35);
       const ecritureNum = nextNum();
       // Factures non-brouillon uniquement (cf. where) → numéro toujours présent ;
       // coalescence défensive depuis que numero est nullable (#98).
@@ -136,8 +139,9 @@ export async function GET(req: Request) {
     for (const p of paiements) {
       const dateEcr = fecDate(p.date);
       const ecritureNum = nextBQ();
-      const cptClient = compte411(p.facture.client.siret);
-      const libClient = p.facture.client.name.toUpperCase().slice(0, 35);
+      const cliP = exportClient(p.facture);
+      const cptClient = compte411(cliP.siret);
+      const libClient = cliP.name.toUpperCase().slice(0, 35);
       const pfNumero = p.facture.numero ?? "";
       const libEcriture = `REG ${pfNumero}`.slice(0, 35);
 

@@ -156,6 +156,8 @@ model Company {
   bdcs         BDC[]
   paiements    Paiement[]
   budgetLignes BudgetLigne[]
+  factureSections FactureSection[]
+  factureLignes   FactureLigne[]
 }
 
 // ─────────────────────────────────────────────
@@ -597,6 +599,29 @@ model Facture {
   // `devisId` est NULL et l'ensemble des sources vit ici.
   devisLinks FactureDevis[]
 
+  // ── IMMUABILITE-FACTURE (commit 1) : gel à l'émission ──────────────────
+  // Rempli par `emettre` (et à la création d'un avoir) ; NULL sur un
+  // brouillon et sur les pièces émises avant ce commit, qui s'affichent
+  // comme avant (lecture en direct) jusqu'au backfill.
+  // EMISSION (posé à l'émission) | BACKFILL | A_REVOIR (backfill, plus tard).
+  snapshotSource String?
+  snapshotAt     DateTime?
+  // Vue du devis telle qu'au moment de l'émission (numéro, objet, total HT
+  // servant au prorata des lignes). Sections / lignes : snapshotSections.
+  snapshotDevisNumero  String?
+  snapshotDevisObjet   String?
+  snapshotDevisTotalHt Float?
+  snapshotSections     FactureSection[]
+  // Client destinataire figé (champs imprimés + SIREN pour la réforme 2027).
+  clientNom        String?
+  clientAdresse    String?
+  clientCodePostal String?
+  clientVille      String?
+  clientSiret      String?
+  clientSiren      String?
+  clientTvaIntra   String?
+  clientEmail      String?
+
   @@unique([companyId, numero])
   @@index([companyId])
   @@index([clientId])
@@ -611,6 +636,51 @@ model Facture {
 // l'ensemble des devis sources d'une facture, mono comme multi. Rétrocompat :
 // `Facture.devisId` est conservé en miroir pour le chemin mono existant et est
 // backfillé ici pour toutes les factures existantes (une ligne par facture).
+// IMMUABILITE-FACTURE : sections et lignes du devis figées à l'émission.
+// Valeurs du devis telles quelles (le rendu applique le même prorata avec
+// Facture.snapshotDevisTotalHt) : une pièce émise s'affiche exactement comme
+// son brouillon, puis ne bouge plus. Récap : une section « Devis regroupés »,
+// une ligne par devis (sourceDevis*, total = HT net du devis).
+// À venir avec C-LIGNE-OFFERTE : marqueur `offert` (+ valeur offerte).
+model FactureSection {
+  id        String  @id @default(cuid())
+  factureId String
+  facture   Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  ordre  Int
+  titre  String
+  lignes FactureLigne[]
+
+  @@index([factureId])
+  @@index([companyId])
+}
+
+model FactureLigne {
+  id        String         @id @default(cuid())
+  sectionId String
+  section   FactureSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  companyId String
+  company   Company        @relation(fields: [companyId], references: [id])
+
+  ordre          Int
+  libelle        String
+  tag            LigneTag?
+  quantite       Float     @default(1)
+  prixUnit       Float     @default(0)
+  total          Float
+  tauxIndexation Float     @default(0)
+  horsMarge      Boolean   @default(false)
+  horsCS         Boolean   @default(false)
+  // Récap multi-devis uniquement.
+  sourceDevisId     String?
+  sourceDevisNumero String?
+
+  @@index([sectionId])
+  @@index([companyId])
+}
+
 model FactureDevis {
   id        String  @id @default(cuid())
   factureId String

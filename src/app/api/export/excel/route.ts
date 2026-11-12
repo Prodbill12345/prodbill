@@ -1,4 +1,5 @@
 import { requireAuth, handleAuthError } from "@/lib/auth";
+import { exportClient } from "@/lib/facture-snapshot";
 import { scopedPrisma } from "@/lib/scoped-prisma";
 import { formatFactureNumero } from "@/lib/facture-numero";
 import ExcelJS from "exceljs";
@@ -107,8 +108,8 @@ export async function GET(req: Request) {
         numero: formatFactureNumero(f),
         date: fmtDate(f.dateEmission),
         echeance: fmtDate(f.dateEcheance),
-        client: f.client.name,
-        siret: f.client.siret ?? "",
+        client: exportClient(f).name,
+        siret: exportClient(f).siret ?? "",
         type: f.type,
         ht: f.totalHt,
         tva: f.tva,
@@ -134,7 +135,7 @@ export async function GET(req: Request) {
       wsP.addRow({
         date: fmtDate(p.date),
         facture: formatFactureNumero(p.facture),
-        client: p.facture.client.name,
+        client: exportClient({ ...p.facture, client: { ...p.facture.client, siret: null } }).name,
         montant: p.montant,
         mode: p.mode ?? "",
         reference: p.reference ?? "",

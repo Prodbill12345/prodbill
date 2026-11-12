@@ -6,7 +6,7 @@ import { resolveFacturePdfAccent } from "@/lib/pdf-accent";
 import { prisma } from "@/lib/prisma";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { FacturePdf } from "@/components/factures/FacturePdf";
-import { isRecapFacture, buildRecapDevisList } from "@/lib/facture-recap-view";
+import { factureView, SNAPSHOT_SECTIONS_INCLUDE } from "@/lib/facture-snapshot";
 import { buildFacturxTaxBlock, escapeXml } from "@/lib/facturx-tax";
 import React from "react";
 
@@ -168,6 +168,8 @@ export async function GET(
               devis: { select: { id: true, numero: true, objet: true, totalHt: true, remise: true } },
             },
           },
+          // IMMUABILITE-FACTURE : sections / lignes figées à l'émission.
+          snapshotSections: SNAPSHOT_SECTIONS_INCLUDE,
         },
       }),
       prisma.company.findUnique({
@@ -189,19 +191,15 @@ export async function GET(
     }
     const factureNumero = facture.numero;
 
-    const devisNormalized = facture.devis
-      ? { ...facture.devis, numero: facture.devis.numero ?? "" }
-      : null;
-    // #99 : récap = devisId non renseigné + ≥ 2 devis liés (une ligne par devis
-    // dans le PDF visuel ; le XML MINIMUM reste sur les totaux scalaires — taux
-    // TVA uniforme garanti à la création).
-    const devisList = isRecapFacture(facture.devisId, facture.devisLinks.length)
-      ? buildRecapDevisList(facture.devisLinks)
-      : null;
+    // IMMUABILITE-FACTURE : vue figée si la pièce l'est, sinon en direct
+    // (#99 : récap = une ligne par devis dans le PDF visuel ; le XML MINIMUM
+    // reste sur les totaux scalaires). Le client du XML vient de la même vue.
+    const view = factureView(facture);
     const factureWithLogo = {
       ...facture,
-      devis: devisNormalized,
-      devisList,
+      client: view.client,
+      devis: view.devis,
+      devisList: view.devisList,
       logoUrl: company?.logoUrl ?? null,
     };
 
@@ -229,11 +227,11 @@ export async function GET(
       tvaIntraEmetteur: facture.tvaIntraEmetteur,
       ibanEmetteur: facture.ibanEmetteur,
       client: {
-        name: facture.client.name,
-        address: facture.client.address,
-        city: facture.client.city,
-        postalCode: facture.client.postalCode,
-        siret: facture.client.siret ?? null,
+        name: view.client.name,
+        address: view.client.address,
+        city: view.client.city,
+        postalCode: view.client.postalCode,
+        siret: view.client.siret ?? null,
       },
     });
     const xmlBytes = new TextEncoder().encode(xmlString);
@@ -264,8 +262,8 @@ export async function GET(
       {
         numero: facture.numero,
         objet: facture.objet,
-        client: facture.client,
-        devis: facture.devis ? { objet: facture.devis.objet } : null,
+        client: view.client,
+        devis: view.devis ? { objet: view.devis.objet } : null,
       },
       { suffix: "Factur-X" }
     );

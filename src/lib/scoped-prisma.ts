@@ -50,6 +50,9 @@ const SCOPED_MODELS = new Set([
   "Facture",
   "DevisSection",
   "DevisLigne",
+  // IMMUABILITE-FACTURE : sections / lignes figées à l'émission.
+  "FactureSection",
+  "FactureLigne",
   "BDC",
   "Paiement",
   "BudgetPrevisionnel",

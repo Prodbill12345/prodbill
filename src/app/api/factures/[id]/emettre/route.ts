@@ -6,8 +6,14 @@ import { toPdfAccentKey } from "@/lib/pdf-accent";
 import { mentionsEmetteurFromCompany } from "@/lib/mentions-legales";
 import { sendFactureEmail } from "@/lib/email/resend";
 import { loadFactureTotals } from "@/lib/facture-recompute";
-import { isRecapFacture } from "@/lib/facture-recap-view";
+import { isRecapFacture, buildRecapDevisList } from "@/lib/facture-recap-view";
 import { hasRequiredTvaMention } from "@/lib/tva-mention";
+import {
+  buildFactureSnapshot,
+  snapshotSectionsCreate,
+  DEVIS_VIEW_SELECT,
+  RECAP_LINKS_SELECT,
+} from "@/lib/facture-snapshot";
 import { validateFactureEmittable } from "@/lib/facture-recap";
 import {
   getFacturationState,
@@ -138,26 +144,52 @@ export async function POST(
       },
     });
 
+    // IMMUABILITE-FACTURE : vue devis (ou devis regroupés) + client tels
+    // qu'imprimés à cet instant, figés avec l'émission.
+    const source = await prisma.facture.findFirstOrThrow({
+      where: { id, companyId: user.companyId },
+      select: {
+        client: true,
+        devis: { select: DEVIS_VIEW_SELECT },
+        devisLinks: RECAP_LINKS_SELECT,
+      },
+    });
+    const snapshot = buildFactureSnapshot({
+      client: source.client,
+      devis: !isRecap ? source.devis : null,
+      recap: isRecap ? buildRecapDevisList(source.devisLinks) : null,
+      at: now,
+    });
+
     // Flip BROUILLON→EMISE conditionnel : garde-fou double-clic. Seule la
     // 1ère requête (statut encore BROUILLON) gagne. La contrainte unique
     // (companyId, numero) est le backstop ultime contre tout doublon.
-    const flip = await prisma.facture.updateMany({
-      where: { id, companyId: user.companyId, statut: "BROUILLON" },
-      data: {
-        statut: "EMISE",
-        numero,
-        dateEmission: now,
-        dateEcheance,
-        emiseAt: now, // Marque l'immuabilité
-        pdfAccent: toPdfAccentKey(companyAccent?.pdfAccent),
-        ...(companyAccent ? mentionsEmetteurFromCompany(companyAccent) : {}),
-        // #99 : fige les totaux recalculés à l'instant (no-op si déjà à jour ;
-        // omis pour une facture sans devis lié → on garde ses totaux stockés).
-        ...(totals ?? {}),
-      },
+    // Passage BROUILLON → EMISE + gel, tout ou rien (transaction).
+    const flipped = await prisma.$transaction(async (tx) => {
+      const flip = await tx.facture.updateMany({
+        where: { id, companyId: user.companyId, statut: "BROUILLON" },
+        data: {
+          statut: "EMISE",
+          numero,
+          dateEmission: now,
+          dateEcheance,
+          emiseAt: now, // Marque l'immuabilité
+          pdfAccent: toPdfAccentKey(companyAccent?.pdfAccent),
+          ...(companyAccent ? mentionsEmetteurFromCompany(companyAccent) : {}),
+          // #99 : fige les totaux recalculés à l'instant (no-op si déjà à jour ;
+          // omis pour une facture sans devis lié → on garde ses totaux stockés).
+          ...(totals ?? {}),
+          ...snapshot.scalars,
+        },
+      });
+      if (flip.count === 0) return false;
+      for (const section of snapshotSectionsCreate(user.companyId, snapshot.sections)) {
+        await tx.factureSection.create({ data: { ...section, factureId: id } });
+      }
+      return true;
     });
 
-    if (flip.count === 0) {
+    if (!flipped) {
       // Une autre requête a émis entre-temps. Le numéro tiré ci-dessus n'est
       // pas réutilisé (trou toléré) — aucune double émission.
       return Response.json(
@@ -204,6 +236,14 @@ export async function POST(
         numero,
         totalTtc: updated.totalTtc,
         dateEcheance: dateEcheance.toISOString(),
+        // IMMUABILITE-FACTURE : ce qui a été figé.
+        gel: {
+          sections: snapshot.sections.length,
+          lignes: snapshot.sections.reduce((n, sec) => n + sec.lignes.length, 0),
+          devis: snapshot.scalars.snapshotDevisNumero,
+          client: snapshot.scalars.clientNom,
+          siren: snapshot.scalars.clientSiren,
+        },
       },
       factureId: id,
     });
