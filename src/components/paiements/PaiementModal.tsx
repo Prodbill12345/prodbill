@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isSaisieDateString, saisieDateMessage, saisieInputBounds } from "@/lib/date-saisie";
 import { X, Loader2 } from "lucide-react";
 import { formatEuros } from "@/lib/calculations";
 import { formatFactureNumero } from "@/lib/facture-numero";
@@ -45,6 +46,10 @@ export function PaiementModal({ facture, onClose, onSuccess }: Props) {
     const montantNum = parseFloat(montant);
     if (isNaN(montantNum) || montantNum <= 0) {
       setError("Montant invalide");
+      return;
+    }
+    if (!isSaisieDateString(date)) {
+      setError(saisieDateMessage());
       return;
     }
 
@@ -143,6 +148,7 @@ export function PaiementModal({ facture, onClose, onSuccess }: Props) {
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
+              min={saisieInputBounds().min}
               max={today}
               className="w-full px-3 py-2.5 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
             />

@@ -2,11 +2,12 @@ import { requireAuth, handleAuthError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { z } from "zod";
+import { requiredSaisieDate } from "@/lib/zod-helpers";
 
 const CreatePaiementSchema = z.object({
   factureId: z.string().min(1),
   montant: z.number().positive(),
-  date: z.string().min(1), // "YYYY-MM-DD" depuis <input type="date">
+  date: requiredSaisieDate, // "YYYY-MM-DD" depuis <input type="date">
   reference: z.string().optional(),
   mode: z.string().optional(),
   notes: z.string().optional(),

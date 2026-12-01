@@ -4,6 +4,7 @@ import { calculerDevis } from "@/lib/calculations";
 import {
   optionalFkId,
   periodeExploitationFields,
+  saisieDate,
   validatePeriodeExploitation,
 } from "@/lib/zod-helpers";
 import { z } from "zod";
@@ -47,9 +48,9 @@ const CreateDevisSchema = z.object({
   tvaMention: z.string().nullable().optional(),
   // <input type="date"> envoie "YYYY-MM-DD", pas un ISO datetime complet
   // Toutes les dates sont envoyées par <input type="date"> au format "YYYY-MM-DD"
-  dateEmission: z.string().optional(),
-  dateValidite: z.string().optional(),
-  dateSeance: z.string().optional(),
+  dateEmission: saisieDate,
+  dateValidite: saisieDate,
+  dateSeance: saisieDate,
   ...periodeExploitationFields,
   notes: z.string().optional(),
   remise: z.number().min(0).default(0),

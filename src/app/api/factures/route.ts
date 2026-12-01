@@ -12,12 +12,13 @@ import {
   FACTURE_FACTURATION_SELECT,
 } from "@/lib/devis-facturation-state";
 import { z } from "zod";
+import { saisieDate } from "@/lib/zod-helpers";
 
 const CreateFactureSchema = z.object({
   devisId: z.string().min(1),
   type: z.enum(["ACOMPTE", "SOLDE", "AVOIR"]),
   pourcentage: z.number().min(0).max(100).optional().default(50), // Pour acompte
-  dateEcheance: z.string().optional(), // "YYYY-MM-DD" depuis <input type="date">
+  dateEcheance: saisieDate, // "YYYY-MM-DD" depuis <input type="date">
 });
 
 export async function GET() {

@@ -4,6 +4,7 @@ import { calculerDevis } from "@/lib/calculations";
 import {
   optionalFkId,
   periodeExploitationFields,
+  saisieDate,
   validatePeriodeExploitation,
 } from "@/lib/zod-helpers";
 import { del } from "@vercel/blob";
@@ -55,9 +56,9 @@ const UpdateDevisSchema = z.object({
   // Mention légale TVA (utile uniquement si tauxTva=0)
   tvaMention: z.string().nullable().optional(),
   // <input type="date"> envoie "YYYY-MM-DD", pas un ISO datetime complet
-  dateEmission: z.string().nullable().optional(),
-  dateValidite: z.string().nullable().optional(),
-  dateSeance: z.string().nullable().optional(),
+  dateEmission: saisieDate,
+  dateValidite: saisieDate,
+  dateSeance: saisieDate,
   ...periodeExploitationFields,
   notes: z.string().optional(),
   remise: z.number().min(0).optional(),

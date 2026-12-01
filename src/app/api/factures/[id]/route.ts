@@ -4,13 +4,14 @@ import { canDeleteFacture } from "@/lib/facture-delete";
 import { canEditFactureObjet, cleanText } from "@/lib/facture-objet";
 import { del } from "@vercel/blob";
 import { z } from "zod";
+import { saisieDate } from "@/lib/zod-helpers";
 
 const UpdateFactureSchema = z.object({
   numeroBdc: z.string().optional().nullable(),
-  dateReglement: z.string().nullable().optional(), // "YYYY-MM-DD"
+  dateReglement: saisieDate, // "YYYY-MM-DD"
   // #98 : le numéro est attribué à l'émission et immuable — plus d'édition
   // manuelle (le champ `numero` n'est plus accepté ici).
-  dateEmission: z.string().nullable().optional(), // "YYYY-MM-DD" (correction import)
+  dateEmission: saisieDate, // "YYYY-MM-DD" (correction import)
   // FEAT-FACTURE-OBJET-DESCRIPTION : brouillon uniquement (400 sinon).
   objet: z.string().max(500).nullable().optional(),
   descriptionProjet: z.string().max(5000).nullable().optional(),

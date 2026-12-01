@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isSaisieDateString, saisieDateMessage, saisieInputBounds, toDateInputValue } from "@/lib/date-saisie";
 import { AlertTriangle } from "lucide-react";
 import type { FactureStatut } from "@prisma/client";
 
@@ -10,11 +11,6 @@ interface FactureDateEmissionFieldProps {
   statut: FactureStatut;
 }
 
-function toInputValue(v: Date | string | null): string {
-  if (!v) return "";
-  const d = typeof v === "string" ? new Date(v) : v;
-  return d.toISOString().slice(0, 10);
-}
 
 const POST_EMISSION_STATUTS: FactureStatut[] = [
   "EMISE",
@@ -38,16 +34,25 @@ export function FactureDateEmissionField({
   initialValue,
   statut,
 }: FactureDateEmissionFieldProps) {
-  const [value, setValue] = useState(toInputValue(initialValue));
+  const [value, setValue] = useState(toDateInputValue(initialValue));
+  const [error, setError] = useState<string | null>(null);
   const isPostEmission = POST_EMISSION_STATUTS.includes(statut);
 
   async function handleSave(newValue: string) {
-    if (newValue === toInputValue(initialValue)) return;
-    await fetch(`/api/factures/${factureId}`, {
+    if (newValue === toDateInputValue(initialValue)) return;
+    // C-DATES-GARDE-FOU : année hors [année − 5 ; + 10] refusée (la saisie
+    // clavier de <input type="date"> accepte « 72026 »).
+    if (newValue && !isSaisieDateString(newValue)) {
+      setError(saisieDateMessage());
+      return;
+    }
+    setError(null);
+    const res = await fetch(`/api/factures/${factureId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dateEmission: newValue || null }),
     });
+    if (!res.ok) setError("Date non enregistrée.");
   }
 
   return (
@@ -61,9 +66,11 @@ export function FactureDateEmissionField({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={(e) => handleSave(e.target.value)}
+          {...saisieInputBounds()}
           className="px-2 py-1 text-sm border border-brand-rule rounded-md focus:outline-none focus:ring-1 focus:ring-brand-blue bg-brand-paper"
         />
       </div>
+      {error && <p className="text-brand-coral-ink text-xs">{error}</p>}
       {isPostEmission && (
         <div className="flex items-start gap-1.5 text-[11px] text-brand-ink bg-status-partial-bg border border-status-partial-bg rounded-md px-2 py-1.5">
           <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0 text-brand-ink" />

@@ -10,6 +10,7 @@ import {
   FACTURE_FACTURATION_SELECT,
 } from "@/lib/devis-facturation-state";
 import { z } from "zod";
+import { saisieDate } from "@/lib/zod-helpers";
 
 /**
  * POST /api/factures/recap  (#99)
@@ -24,7 +25,7 @@ import { z } from "zod";
  */
 const CreateRecapSchema = z.object({
   devisIds: z.array(z.string().min(1)).min(2),
-  dateEcheance: z.string().optional(), // "YYYY-MM-DD"
+  dateEcheance: saisieDate, // "YYYY-MM-DD"
 });
 
 export async function POST(req: Request) {

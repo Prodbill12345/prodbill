@@ -15,6 +15,7 @@ import { parsePctInput, decimalToPct, pctToDecimal } from "@/lib/parse-pct";
 import {
   periodeExploitationFields,
   validatePeriodeExploitation,
+  saisieDate,
 } from "@/lib/zod-helpers";
 import { ClientFormModal } from "@/components/clients/ClientFormModal";
 import { BdcClientUploadField } from "./BdcClientUploadField";
@@ -23,6 +24,7 @@ import { decideAgentForComedien } from "@/lib/agent-preselect";
 import { BoldTextarea } from "@/components/forms/BoldTextarea";
 import { BoldText } from "@/components/shared/BoldText";
 import { hasBold } from "@/lib/text-bold";
+import { saisieInputBounds } from "@/lib/date-saisie";
 import {
   DndContext,
   KeyboardSensor,
@@ -93,9 +95,10 @@ const DevisFormSchema = z.object({
   tauxTva: z.coerce.number().min(0).max(100),
   // Mention légale TVA — pertinent seulement si tauxTva=0
   tvaMention: z.string().optional(),
-  dateEmission: z.string().optional(),
-  dateValidite: z.string().optional(),
-  dateSeance: z.string().optional(),
+  // C-DATES-GARDE-FOU : année dans [année en cours − 5 ; + 10].
+  dateEmission: saisieDate,
+  dateValidite: saisieDate,
+  dateSeance: saisieDate,
   ...periodeExploitationFields,
   notes: z.string().optional(),
   remise: z.coerce.number().min(0).optional(),
@@ -223,6 +226,10 @@ export function DevisBuilder({
   sectionsReorderLocked = false,
 }: DevisBuilderProps) {
   const router = useRouter();
+  // min / max des <input type="date"> (C-DATES-GARDE-FOU) : le sélecteur
+  // du navigateur reste dans les bornes ; la saisie clavier est refusée par
+  // le schéma, avec message sous le champ.
+  const dateBounds = useMemo(() => saisieInputBounds(), []);
   const [submitting, setSubmitting] = useState(false);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [templateName, setTemplateName] = useState("");
@@ -586,8 +593,12 @@ export function DevisBuilder({
               <input
                 type="date"
                 {...register("dateEmission")}
+                {...dateBounds}
                 className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
               />
+              {errors.dateEmission && (
+                <p className="text-brand-coral-ink text-xs mt-1">{errors.dateEmission.message}</p>
+              )}
             </div>
 
             <div>
@@ -597,8 +608,12 @@ export function DevisBuilder({
               <input
                 type="date"
                 {...register("dateValidite")}
+                {...dateBounds}
                 className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
               />
+              {errors.dateValidite && (
+                <p className="text-brand-coral-ink text-xs mt-1">{errors.dateValidite.message}</p>
+              )}
             </div>
 
             <div>
@@ -608,8 +623,12 @@ export function DevisBuilder({
               <input
                 type="date"
                 {...register("dateSeance")}
+                {...dateBounds}
                 className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
               />
+              {errors.dateSeance && (
+                <p className="text-brand-coral-ink text-xs mt-1">{errors.dateSeance.message}</p>
+              )}
             </div>
 
             {/* Période d'exploitation (ticket #69). Sous-section dédiée
@@ -623,8 +642,7 @@ export function DevisBuilder({
                   <input
                     type="date"
                     {...register("periodeExploitationDebut")}
-                    min="1900-01-01"
-                    max="2100-12-31"
+                    {...dateBounds}
                     placeholder="Du"
                     aria-label="Date de début d'exploitation"
                     className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
@@ -640,8 +658,7 @@ export function DevisBuilder({
                   <input
                     type="date"
                     {...register("periodeExploitationFin")}
-                    min="1900-01-01"
-                    max="2100-12-31"
+                    {...dateBounds}
                     placeholder="Au"
                     aria-label="Date de fin d'exploitation"
                     className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"

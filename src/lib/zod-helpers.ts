@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { isPeriodeDateString } from "@/lib/periode-exploitation";
+import { isSaisieDateString, saisieDateMessage } from "@/lib/date-saisie";
 
 /**
  * FK optionnelle envoyée par un `<select>` HTML. Convertit la chaîne
@@ -25,16 +25,32 @@ export const optionalFkId = z
   .optional()
   .transform((v) => (v === "" || v === null ? undefined : v));
 
-// BUG-FACTURE-PERIODE-FIN-INVALIDE : vide autorisé (période optionnelle),
-// sinon YYYY-MM-DD réel avec une année à 4 chiffres dans les bornes — un
-// « 42027-07-14 » saisi au clavier passait la comparaison lexicographique.
-const periodeDate = z
+/**
+ * C-DATES-GARDE-FOU : date "YYYY-MM-DD" saisie sur un devis, une facture ou un
+ * paiement. Vide autorisé ; sinon date réelle dont l'année est dans
+ * [année en cours − 5 ; + 10]. Un « 72026-07-07 » frappé au clavier dans
+ * <input type="date"> est refusé avec un message explicite.
+ */
+export const saisieDate = z
   .string()
-  .refine((v) => v.trim() === "" || isPeriodeDateString(v.trim()), {
-    message: "Date invalide (année attendue entre 1900 et 2100)",
+  .superRefine((v, ctx) => {
+    if (v.trim() !== "" && !isSaisieDateString(v.trim())) {
+      ctx.addIssue({ code: "custom", message: saisieDateMessage() });
+    }
   })
   .optional()
   .nullable();
+
+/** Variante obligatoire (date d'un paiement). */
+export const requiredSaisieDate = z.string().superRefine((v, ctx) => {
+  if (!isSaisieDateString(v.trim())) {
+    ctx.addIssue({ code: "custom", message: saisieDateMessage() });
+  }
+});
+
+// BUG-FACTURE-PERIODE-FIN-INVALIDE puis C-DATES-GARDE-FOU : mêmes bornes que
+// les autres dates de saisie.
+const periodeDate = saisieDate;
 
 /**
  * Champs Zod pour la période d'exploitation (ticket #69).

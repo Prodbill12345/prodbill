@@ -6,7 +6,7 @@ import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { DevisBuilder } from "@/components/devis/DevisBuilder";
-import { toValidPeriodeDate } from "@/lib/periode-exploitation";
+import { toDateInputValue } from "@/lib/date-saisie";
 import { isDevisFactureLocked } from "@/lib/devis-sections";
 
 export default async function ModifierDevisPage({
@@ -71,29 +71,24 @@ export default async function ModifierDevisPage({
     tauxMarge: devis.tauxMarge,
     tauxTva: devis.tauxTva,
     tvaMention: devis.tvaMention,
-    dateEmission: devis.dateEmission
-      ? devis.dateEmission.toISOString().slice(0, 10)
-      : null,
-    dateValidite: devis.dateValidite
-      ? devis.dateValidite.toISOString().slice(0, 10)
-      : null,
-    dateSeance: devis.dateSeance
-      ? devis.dateSeance.toISOString().slice(0, 10)
-      : null,
-    // Date invalide en base (ex. année 42027) → champ vide à ressaisir, au
-    // lieu d'un RangeError sur toISOString() (BUG-FACTURE-PERIODE-FIN-INVALIDE).
-    periodeExploitationDebut:
-      toValidPeriodeDate(devis.periodeExploitationDebut)?.toISOString().slice(0, 10) ?? null,
-    periodeExploitationFin:
-      toValidPeriodeDate(devis.periodeExploitationFin)?.toISOString().slice(0, 10) ?? null,
+    // Date illisible en base (ex. séance 72026-07-07 sur D26432 / D26433,
+    // fin de période 42027 sur D26018) → champ vide à ressaisir, au lieu d'un
+    // RangeError sur toISOString() qui faisait tomber la page
+    // (C-DATES-GARDE-FOU, BUG-FACTURE-PERIODE-FIN-INVALIDE).
+    dateEmission: toDateInputValue(devis.dateEmission) || null,
+    dateValidite: toDateInputValue(devis.dateValidite) || null,
+    dateSeance: toDateInputValue(devis.dateSeance) || null,
+    periodeExploitationDebut: toDateInputValue(devis.periodeExploitationDebut) || null,
+    periodeExploitationFin: toDateInputValue(devis.periodeExploitationFin) || null,
     periodeExploitationLibelle: devis.periodeExploitationLibelle,
     notes: devis.notes,
     remise: devis.remise ?? 0,
     bdcClientUrl: devis.bdcClientUrl,
     bdcClientFilename: devis.bdcClientFilename,
-    bdcClientUploadedAt: devis.bdcClientUploadedAt
-      ? devis.bdcClientUploadedAt.toISOString()
-      : null,
+    bdcClientUploadedAt:
+      devis.bdcClientUploadedAt && !Number.isNaN(devis.bdcClientUploadedAt.getTime())
+        ? devis.bdcClientUploadedAt.toISOString()
+        : null,
     sections: devis.sections.map((s) => ({
       sourceId: s.id,
       titre: s.titre,
