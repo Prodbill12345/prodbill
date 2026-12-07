@@ -6,6 +6,7 @@ import {
   periodeExploitationFields,
   saisieDate,
   validatePeriodeExploitation,
+  validateTvaMention,
 } from "@/lib/zod-helpers";
 import { z } from "zod";
 
@@ -55,7 +56,10 @@ const CreateDevisSchema = z.object({
   notes: z.string().optional(),
   remise: z.number().min(0).default(0),
   sections: z.array(SectionSchema),
-}).superRefine(validatePeriodeExploitation);
+}).superRefine((data, ctx) => {
+  validatePeriodeExploitation(data, ctx);
+  validateTvaMention(data, ctx);
+});
 
 export async function GET() {
   try {
@@ -125,7 +129,7 @@ export async function POST(req: Request) {
         tauxTva: input.tauxTva,
         // tvaMention conservé UNIQUEMENT si TVA=0. Si TVA>0, la mention
         // ne sert à rien et est forcée à null pour rester propre en DB.
-        tvaMention: input.tauxTva === 0 ? input.tvaMention ?? null : null,
+        tvaMention: input.tauxTva === 0 ? input.tvaMention?.trim() || null : null,
         dateEmission: input.dateEmission ? new Date(input.dateEmission) : null,
         dateValidite: input.dateValidite ? new Date(input.dateValidite) : null,
         dateSeance: input.dateSeance ? new Date(input.dateSeance) : null,

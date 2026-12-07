@@ -572,12 +572,13 @@ export function DevisPdf({
                   </View>
                 )}
 
-                {/* Mention légale TVA — visible uniquement si TVA=0 et TVA affichée */}
-                {showTva && devis.tauxTva === 0 && (
+                {/* Mention légale TVA — visible uniquement si TVA=0 et TVA affichée.
+                    C-MENTION-TVA-0 : plus de « Art. 293 B du CGI » par défaut
+                    (franchise en base, faux ici) ; le motif est obligatoire à
+                    l'enregistrement du devis. */}
+                {showTva && devis.tauxTva === 0 && devis.tvaMention?.trim() && (
                   <View style={[s.totRow, { marginTop: 4 }]}>
-                    <Text style={s.tvaMention}>
-                      {devis.tvaMention || "Art. 293 B du CGI"}
-                    </Text>
+                    <Text style={s.tvaMention}>{devis.tvaMention}</Text>
                   </View>
                 )}
               </View>

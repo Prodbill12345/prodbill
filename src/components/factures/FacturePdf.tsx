@@ -713,7 +713,11 @@ export function FacturePdf({
                     {isAvoir ? `- ${euros(absTtc)}` : euros(absTtc)}
                   </Text>
                 </View>
-                {/* Mention légale TVA — visible uniquement si TVA=0 */}
+                {/* Mention légale TVA — visible uniquement si TVA=0.
+                    C-MENTION-TVA-0 : une facture ne s'émet plus sans motif ;
+                    le défaut « Art. 293 B du CGI » ne sert plus qu'aux pièces
+                    émises avant (F26091), pour qu'elles se re-téléchargent
+                    à l'identique (le document reçu fait foi). */}
                 {facture.tauxTva === 0 && (
                   <View style={[s.totRow, { marginTop: 4 }]}>
                     <Text style={s.tvaMention}>

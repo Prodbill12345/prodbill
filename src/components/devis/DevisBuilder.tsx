@@ -15,6 +15,7 @@ import { parsePctInput, decimalToPct, pctToDecimal } from "@/lib/parse-pct";
 import {
   periodeExploitationFields,
   validatePeriodeExploitation,
+  validateTvaMention,
   saisieDate,
 } from "@/lib/zod-helpers";
 import { ClientFormModal } from "@/components/clients/ClientFormModal";
@@ -25,6 +26,13 @@ import { BoldTextarea } from "@/components/forms/BoldTextarea";
 import { BoldText } from "@/components/shared/BoldText";
 import { hasBold } from "@/lib/text-bold";
 import { saisieInputBounds } from "@/lib/date-saisie";
+import {
+  TVA_MOTIFS,
+  TVA_MOTIF_AUTRE,
+  mentionFromMotif,
+  motifFromMention,
+  type TvaMotifKey,
+} from "@/lib/tva-mention";
 import {
   DndContext,
   KeyboardSensor,
@@ -103,7 +111,10 @@ const DevisFormSchema = z.object({
   notes: z.string().optional(),
   remise: z.coerce.number().min(0).optional(),
   sections: z.array(SectionSchema).min(1, "Au moins une section"),
-}).superRefine(validatePeriodeExploitation);
+}).superRefine((data, ctx) => {
+  validatePeriodeExploitation(data, ctx);
+  validateTvaMention(data, ctx);
+});
 
 type DevisFormData = z.infer<typeof DevisFormSchema>;
 
@@ -260,6 +271,16 @@ export function DevisBuilder({
     [comediens]
   );
   const [showClientModal, setShowClientModal] = useState(false);
+  // C-MENTION-TVA-0 : motif choisi dans une liste (ou « Autre » + texte) ;
+  // le texte retenu est porté par le champ `tvaMention` du formulaire.
+  const [tvaMotif, setTvaMotif] = useState<TvaMotifKey | "">(
+    motifFromMention(initialData?.tvaMention)
+  );
+  const [tvaAutre, setTvaAutre] = useState(
+    motifFromMention(initialData?.tvaMention) === TVA_MOTIF_AUTRE
+      ? (initialData?.tvaMention ?? "").trim()
+      : ""
+  );
 
   const {
     register,
@@ -818,22 +839,54 @@ export function DevisBuilder({
             Entrez le pourcentage (ex : 5 pour 5%, accepte 5,5 ou 5.5)
           </p>
 
-          {/* Mention TVA conditionnelle — affichée UNIQUEMENT si TVA=0 */}
+          {/* Motif TVA à 0 % (C-MENTION-TVA-0) — obligatoire, affiché
+              UNIQUEMENT si TVA=0 ; imprimé sur le devis et la facture. */}
           {Number(watchedValues.tauxTva) === 0 && (
             <div className="mt-4 pt-4 border-t border-brand-rule">
+              <input type="hidden" {...register("tvaMention")} />
               <label className="block text-xs font-medium text-brand-ink-muted mb-1">
-                Mention TVA (affichée sur le PDF)
+                Motif de TVA à 0 % (obligatoire, imprimé sur le PDF)
               </label>
-              <input
-                type="text"
-                {...register("tvaMention")}
-                placeholder="Art. 293 B du CGI"
-                className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
-              />
-              <p className="text-xs text-brand-ink-muted mt-1">
-                Par défaut : <code className="bg-brand-surface px-1 rounded">Art. 293 B du CGI</code> (franchise en base).
-                Modifiable : étranger UE = <code className="bg-brand-surface px-1 rounded">Art. 196 directive 2006/112/CE</code>, etc.
-              </p>
+              <select
+                value={tvaMotif}
+                onChange={(e) => {
+                  const motif = e.target.value as TvaMotifKey | "";
+                  setTvaMotif(motif);
+                  setValue("tvaMention", mentionFromMotif(motif, tvaAutre), {
+                    shouldDirty: true,
+                    shouldValidate: !!errors.tvaMention,
+                  });
+                }}
+                aria-label="Motif de TVA à 0 %"
+                className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm bg-brand-paper focus:outline-none focus:ring-2 focus:ring-brand-blue"
+              >
+                <option value="">Choisir un motif…</option>
+                {TVA_MOTIFS.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label} — « {m.mention} »
+                  </option>
+                ))}
+                <option value={TVA_MOTIF_AUTRE}>Autre (texte libre)</option>
+              </select>
+              {tvaMotif === TVA_MOTIF_AUTRE && (
+                <input
+                  type="text"
+                  value={tvaAutre}
+                  onChange={(e) => {
+                    setTvaAutre(e.target.value);
+                    setValue("tvaMention", mentionFromMotif(TVA_MOTIF_AUTRE, e.target.value), {
+                      shouldDirty: true,
+                      shouldValidate: !!errors.tvaMention,
+                    });
+                  }}
+                  placeholder="Mention exacte à imprimer (article du CGI)"
+                  aria-label="Mention TVA libre"
+                  className="w-full mt-2 px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
+                />
+              )}
+              {errors.tvaMention && (
+                <p className="text-brand-coral-ink text-xs mt-1">{errors.tvaMention.message}</p>
+              )}
             </div>
           )}
         </div>

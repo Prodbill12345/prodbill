@@ -89,6 +89,11 @@ export async function POST(
         totalHt,
         tva,
         totalTtc,
+        // C-MENTION-TVA-0 : l'avoir reprend le taux et le motif de la facture
+        // annulée (sinon défaut schéma 20 % : « TVA 20 % » imprimé sur l'avoir
+        // d'une facture à 0 %).
+        tauxTva: facture.tauxTva,
+        tvaMention: facture.tvaMention,
         dateEmission: new Date(),
         // Snapshot des mentions légales
         siretEmetteur: facture.siretEmetteur,

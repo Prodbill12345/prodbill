@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { isSaisieDateString, saisieDateMessage } from "@/lib/date-saisie";
+import { hasRequiredTvaMention, TVA_MENTION_REQUISE } from "@/lib/tva-mention";
 
 /**
  * FK optionnelle envoyée par un `<select>` HTML. Convertit la chaîne
@@ -118,5 +119,20 @@ export function validatePeriodeExploitation(
         path: ["periodeExploitationFin"],
       });
     }
+  }
+}
+
+/**
+ * C-MENTION-TVA-0 : TVA à 0 % ⇒ motif obligatoire (plus de « Art. 293 B du
+ * CGI » par défaut). Sans effet si `tauxTva` est absent (PUT partiel).
+ * À appeler depuis le `.superRefine()` du schéma de devis.
+ */
+export function validateTvaMention(
+  data: { tauxTva?: number | null; tvaMention?: string | null },
+  ctx: z.RefinementCtx
+): void {
+  if (data.tauxTva == null) return;
+  if (!hasRequiredTvaMention(Number(data.tauxTva), data.tvaMention)) {
+    ctx.addIssue({ code: "custom", message: TVA_MENTION_REQUISE, path: ["tvaMention"] });
   }
 }

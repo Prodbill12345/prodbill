@@ -10,6 +10,9 @@
  *     (tvaMention ou, à défaut, « Art. 293 B du CGI » — même fallback que
  *     FacturePdf).
  *
+ * C-MENTION-TVA-0 : le défaut ne s'applique plus qu'aux factures émises avant
+ * le motif obligatoire (émission refusée sans motif depuis).
+ *
  * Limite connue : tvaMention est un texte libre, on ne distingue pas
  * autoliquidation (AE), livraison intracom (K) ou export (G) — tout taux 0
  * part en E. Le mapping fin des catégories relève de CONFORMITE-2027.

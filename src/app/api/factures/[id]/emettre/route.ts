@@ -6,6 +6,7 @@ import { toPdfAccentKey } from "@/lib/pdf-accent";
 import { sendFactureEmail } from "@/lib/email/resend";
 import { loadFactureTotals } from "@/lib/facture-recompute";
 import { isRecapFacture } from "@/lib/facture-recap-view";
+import { hasRequiredTvaMention } from "@/lib/tva-mention";
 import { validateFactureEmittable } from "@/lib/facture-recap";
 import {
   getFacturationState,
@@ -92,6 +93,21 @@ export async function POST(
       if (!check.ok) {
         return Response.json({ error: check.error }, { status: 400 });
       }
+    }
+
+    // C-MENTION-TVA-0 : TVA à 0 % ⇒ motif obligatoire (imprimé sur la pièce
+    // figée). On contrôle les valeurs qui vont être figées : celles recalculées
+    // depuis le devis si la facture en a un, sinon celles du brouillon.
+    const tauxTvaFige = totals?.tauxTva ?? facture.tauxTva;
+    const tvaMentionFigee = totals ? totals.tvaMention : facture.tvaMention;
+    if (!hasRequiredTvaMention(tauxTvaFige, tvaMentionFigee)) {
+      return Response.json(
+        {
+          error:
+            "TVA à 0 % sans motif : choisissez le motif d'exonération sur le devis, puis émettez à nouveau.",
+        },
+        { status: 400 }
+      );
     }
 
     const now = new Date();

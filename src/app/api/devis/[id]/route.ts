@@ -6,6 +6,7 @@ import {
   periodeExploitationFields,
   saisieDate,
   validatePeriodeExploitation,
+  validateTvaMention,
 } from "@/lib/zod-helpers";
 import { del } from "@vercel/blob";
 import { evaluateClientChange } from "@/lib/devis-client-change";
@@ -63,7 +64,10 @@ const UpdateDevisSchema = z.object({
   notes: z.string().optional(),
   remise: z.number().min(0).optional(),
   sections: z.array(SectionSchema).optional(),
-}).superRefine(validatePeriodeExploitation);
+}).superRefine((data, ctx) => {
+  validatePeriodeExploitation(data, ctx);
+  validateTvaMention(data, ctx);
+});
 
 export async function GET(
   _req: Request,
@@ -213,7 +217,7 @@ export async function PUT(
           // tvaMention : forcé à null si TVA != 0 (cleanup automatique
           // quand l'utilisateur quitte le mode "TVA non applicable")
           ...(input.tauxTva !== undefined && {
-            tvaMention: input.tauxTva === 0 ? input.tvaMention ?? null : null,
+            tvaMention: input.tauxTva === 0 ? input.tvaMention?.trim() || null : null,
           }),
           ...(input.dateEmission !== undefined && {
             dateEmission: input.dateEmission ? new Date(input.dateEmission) : null,
