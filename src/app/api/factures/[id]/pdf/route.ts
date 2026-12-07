@@ -2,6 +2,7 @@ export const runtime = "nodejs";
 
 import { requireAuth, handleAuthError } from "@/lib/auth";
 import { resolveFacturePdfAccent } from "@/lib/pdf-accent";
+import { mentionsLegalesFacture } from "@/lib/mentions-legales";
 import { prisma } from "@/lib/prisma";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { FacturePdf } from "@/components/factures/FacturePdf";
@@ -64,7 +65,18 @@ export async function GET(
       }),
       prisma.company.findUnique({
         where: { id: user.companyId },
-        select: { logoUrl: true, pdfAccent: true },
+        select: {
+          logoUrl: true,
+          pdfAccent: true,
+          // C-MENTIONS-LEGALES-EMETTEUR : aperçu du brouillon = pièce émise.
+          raisonSociale: true,
+          formeJuridique: true,
+          capitalSocial: true,
+          rcsVille: true,
+          rcsNumero: true,
+          siren: true,
+          siret: true,
+        },
       }),
     ]);
 
@@ -93,6 +105,7 @@ export async function GET(
         facture: factureWithLogo,
         // C-PDF-ACCENT-PAR-COMPANY : accent figé à l'émission, sinon réglage société.
         accent: resolveFacturePdfAccent(facture, company?.pdfAccent),
+        mentionsLegales: mentionsLegalesFacture(facture, company),
       }) as never
     );
 

@@ -2,6 +2,7 @@ import { requireAuth, handleAuthError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { toPdfAccentKey } from "@/lib/pdf-accent";
+import { mentionsEmetteurFromCompany } from "@/lib/mentions-legales";
 
 /**
  * POST /api/factures/[id]/avoir
@@ -74,6 +75,21 @@ export async function POST(
           select: { pdfAccent: true },
         });
 
+    const companyLegal = facture.raisonSocialeEmetteur
+      ? null
+      : await prisma.company.findUnique({
+          where: { id: user.companyId },
+          select: {
+            raisonSociale: true,
+            formeJuridique: true,
+            capitalSocial: true,
+            rcsVille: true,
+            rcsNumero: true,
+            siren: true,
+            siret: true,
+          },
+        });
+
     const avoir = await prisma.facture.create({
       data: {
         companyId: user.companyId,
@@ -94,6 +110,19 @@ export async function POST(
         // d'une facture à 0 %).
         tauxTva: facture.tauxTva,
         tvaMention: facture.tvaMention,
+        // C-MENTIONS-LEGALES-EMETTEUR : celles de la facture annulée si elle
+        // les porte, sinon les Paramètres actuels (l'avoir est émis ce jour).
+        ...(facture.raisonSocialeEmetteur
+          ? {
+              raisonSocialeEmetteur: facture.raisonSocialeEmetteur,
+              formeJuridiqueEmetteur: facture.formeJuridiqueEmetteur,
+              capitalSocialEmetteur: facture.capitalSocialEmetteur,
+              rcsEmetteur: facture.rcsEmetteur,
+              sirenEmetteur: facture.sirenEmetteur,
+            }
+          : companyLegal
+            ? mentionsEmetteurFromCompany(companyLegal)
+            : {}),
         dateEmission: new Date(),
         // Snapshot des mentions légales
         siretEmetteur: facture.siretEmetteur,

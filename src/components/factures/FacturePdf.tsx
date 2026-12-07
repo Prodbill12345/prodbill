@@ -18,6 +18,8 @@ import { colors, fonts, rules, sectionLabel } from "@/design/tokens";
 import type { PdfAccentKey } from "@/design/tokens";
 import { pdfAccentColors } from "@/lib/pdf-accent";
 import { parseBold } from "@/lib/text-bold";
+import { mentionsLegalesFacture } from "@/lib/mentions-legales";
+
 
 export type FactureForPdf = Facture & {
   client: Client;
@@ -316,14 +318,23 @@ const s = StyleSheet.create({
 export function FacturePdf({
   facture: factureBrute,
   accent,
+  mentionsLegales: mentionsLegalesBrouillon,
 }: {
   facture: FactureForPdf;
   accent?: PdfAccentKey;
+  /** Brouillon : mentions des Paramètres en direct (cf. route PDF). Émise : champs figés. */
+  mentionsLegales?: string | null;
 }) {
   const ac = pdfAccentColors(accent);
   // Textes en NFC : accents décomposés recomposés (affichage uniquement).
   const facture = normalizeNfcDeep(factureBrute);
   const { client, logoUrl } = facture;
+  // C-MENTIONS-LEGALES-EMETTEUR : figées à l'émission ; null pour une pièce
+  // émise avant → pied de page d'origine (le document reçu fait foi).
+  const mentionsLegales =
+    mentionsLegalesBrouillon !== undefined && !facture.emiseAt
+      ? mentionsLegalesBrouillon
+      : mentionsLegalesFacture(facture, null);
   const isAvoir = facture.type === "AVOIR";
   // #99 : facture récapitulative = plusieurs devis sources (une ligne par
   // devis, pas de décomposition CS/FG/marge — cf. Vanda).
@@ -783,7 +794,7 @@ export function FacturePdf({
         {/* ── Footer fixe ───────────────────────────────────────── */}
         <View style={s.footer} fixed>
           <Text style={s.footerText}>
-            {facture.nomEmetteur} — SIRET {facture.siretEmetteur} — TVA{" "}
+            {mentionsLegales ?? facture.nomEmetteur} — SIRET {facture.siretEmetteur} — TVA{" "}
             {facture.tvaIntraEmetteur}
           </Text>
           {mentionFacturx && <Text style={s.footerText}>{mentionFacturx}</Text>}

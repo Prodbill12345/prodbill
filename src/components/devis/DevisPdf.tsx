@@ -21,6 +21,8 @@ import { colors, fonts, rules, sectionLabel } from "@/design/tokens";
 import type { PdfAccentKey } from "@/design/tokens";
 import { pdfAccentColors } from "@/lib/pdf-accent";
 import { parseBold } from "@/lib/text-bold";
+import { formatMentionsLegales, formatRcs } from "@/lib/mentions-legales";
+
 
 export type DevisForPdf = Devis & {
   client: Client;
@@ -260,6 +262,12 @@ export function DevisPdf({
   // Textes en NFC : accents décomposés recomposés (affichage uniquement).
   const devis = normalizeNfcDeep(devisBrut);
   const { company, client } = devis;
+  const mentionsLegales = formatMentionsLegales({
+    raisonSociale: company.raisonSociale,
+    formeJuridique: company.formeJuridique,
+    capitalSocial: company.capitalSocial,
+    rcs: formatRcs(company.rcsVille, company.rcsNumero),
+  });
 
   // NONNA : masque TVA + TTC sur les devis (pur affichage). Cf. company flag.
   const { showTva, showTtc } = devisRecapVisibility(company);
@@ -647,7 +655,9 @@ export function DevisPdf({
         {/* ── Footer fixe ───────────────────────────────────────── */}
         <View style={s.footer} fixed>
           <Text style={s.footerText}>
-            {company.name} — SIRET {company.siret} — TVA {company.tvaIntra}
+            {/* C-MENTIONS-LEGALES-EMETTEUR : raison sociale, forme, capital,
+                RCS (Paramètres) ; ancien pied de page tant qu'ils sont vides. */}
+            {mentionsLegales ?? company.name} — SIRET {company.siret} — TVA {company.tvaIntra}
           </Text>
           <Text
             style={s.pageNum}

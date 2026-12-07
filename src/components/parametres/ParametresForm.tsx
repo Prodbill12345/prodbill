@@ -11,6 +11,7 @@ import { InputPct } from "@/components/forms/InputPct";
 import { parsePctInput, decimalToPct, pctToDecimal } from "@/lib/parse-pct";
 import { pdfAccents, PDF_ACCENT_KEYS } from "@/design/tokens";
 import { toPdfAccentKey } from "@/lib/pdf-accent";
+import { formatMentionsLegales, formatRcs, rcsNumeroError, sirenError, sirenFromSiretDigits } from "@/lib/mentions-legales";
 
 // Les taux sont saisis et validés en POURCENTAGE (0..100) côté UI.
 // Conversion en décimal (0..1) au moment de l'envoi à l'API (onSubmit).
@@ -33,6 +34,18 @@ const ParametresSchema = z.object({
   defaultTauxMarge: z.coerce.number().min(0).max(100),
   defaultTauxCsComedien: z.coerce.number().min(0).max(100),
   defaultTauxCsTech: z.coerce.number().min(0).max(100),
+  // C-MENTIONS-LEGALES-EMETTEUR : pied de page des devis et factures.
+  raisonSociale: z.string().max(200).default(""),
+  formeJuridique: z.string().max(50).default(""),
+  capitalSocial: z.string().max(50).default(""),
+  rcsVille: z.string().max(100).default(""),
+  rcsNumero: z.string().max(50).default(""),
+  siren: z.string().max(20).default(""),
+}).superRefine((d, ctx) => {
+  const e = sirenError(d.siren, d.siret);
+  if (e) ctx.addIssue({ code: "custom", message: e, path: ["siren"] });
+  const r = rcsNumeroError(d.rcsNumero, d.siren || sirenFromSiretDigits(d.siret));
+  if (r) ctx.addIssue({ code: "custom", message: r, path: ["rcsNumero"] });
 });
 
 type ParametresData = z.infer<typeof ParametresSchema>;
@@ -75,6 +88,12 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
       // NULL en base = Majorelle (aucun changement d'apparence par défaut).
       pdfAccent: toPdfAccentKey(company.pdfAccent),
       conditionsPaiement: company.conditionsPaiement,
+      raisonSociale: company.raisonSociale ?? "",
+      formeJuridique: company.formeJuridique ?? "",
+      capitalSocial: company.capitalSocial ?? "",
+      rcsVille: company.rcsVille ?? "",
+      rcsNumero: company.rcsNumero ?? "",
+      siren: company.siren ?? "",
       defaultTauxFg: decimalToPct(company.defaultTauxFg),
       defaultTauxMarge: decimalToPct(company.defaultTauxMarge),
       defaultTauxCsComedien: decimalToPct(company.defaultTauxCsComedien),
@@ -258,7 +277,7 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
             <label className="block text-sm font-medium text-brand-ink mb-1">
-              Raison sociale *
+              Nom de la société (affiché) *
             </label>
             <input {...register("name")} {...fieldProps()} />
             {errors.name && (
@@ -317,6 +336,93 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
               Téléphone
             </label>
             <input {...register("phone")} {...fieldProps()} />
+          </div>
+        </div>
+      </div>
+
+      {/* Mentions légales (C-MENTIONS-LEGALES-EMETTEUR) */}
+      <div className="bg-brand-paper rounded-[var(--radius-card)] border border-brand-rule p-6 space-y-4">
+        <div>
+          <h3 className="font-semibold text-brand-ink">Mentions légales</h3>
+          <p className="text-xs text-brand-ink-muted mt-1">
+            Imprimées en pied de page des devis et des factures (obligatoires pour une
+            société commerciale), et figées sur chaque facture à son émission.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2">
+            <label className="block text-sm font-medium text-brand-ink mb-1">
+              Raison sociale légale
+            </label>
+            <input {...register("raisonSociale")} placeholder="ex : CALE SON" {...fieldProps()} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-brand-ink mb-1">
+              Forme juridique
+            </label>
+            <input
+              {...register("formeJuridique")}
+              list="formes-juridiques"
+              placeholder="ex : SAS"
+              {...fieldProps()}
+            />
+            <datalist id="formes-juridiques">
+              {["SAS", "SASU", "SARL", "EURL", "SA", "SNC", "SCOP"].map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-brand-ink mb-1">
+              Capital social
+            </label>
+            <input {...register("capitalSocial")} placeholder="ex : 8 000 €" {...fieldProps()} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-brand-ink mb-1">
+              RCS : ville du greffe
+            </label>
+            <input {...register("rcsVille")} placeholder="ex : Paris" {...fieldProps()} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-brand-ink mb-1">
+              RCS : numéro
+            </label>
+            <input
+              {...register("rcsNumero")}
+              placeholder="ex : B 452 008 667"
+              {...fieldProps()}
+              className={fieldProps().className + " font-mono"}
+            />
+            {errors.rcsNumero && (
+              <p className="text-brand-coral-ink text-xs mt-1">{errors.rcsNumero.message}</p>
+            )}
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-brand-ink mb-1">
+              SIREN
+            </label>
+            <input
+              {...register("siren")}
+              placeholder={sirenFromSiretDigits(watch("siret")) || "9 chiffres"}
+              {...fieldProps()}
+              className={fieldProps().className + " font-mono"}
+            />
+            {errors.siren && (
+              <p className="text-brand-coral-ink text-xs mt-1">{errors.siren.message}</p>
+            )}
+          </div>
+          <div className="col-span-2">
+            <p className="text-xs text-brand-ink-muted">Aperçu du pied de page :</p>
+            <p className="text-xs text-brand-ink mt-0.5">
+              {formatMentionsLegales({
+                raisonSociale: watch("raisonSociale"),
+                formeJuridique: watch("formeJuridique"),
+                capitalSocial: watch("capitalSocial"),
+                rcs: formatRcs(watch("rcsVille"), watch("rcsNumero")),
+              }) ?? watch("name")}{" "}
+              — SIRET {watch("siret")} — TVA {watch("tvaIntra")}
+            </p>
           </div>
         </div>
       </div>

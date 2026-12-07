@@ -80,6 +80,16 @@ model Company {
   name         String
   siret        String @unique
   tvaIntra     String
+  // C-MENTIONS-LEGALES-EMETTEUR : mentions obligatoires d'une société
+  // commerciale (art. R123-237 C. com.), imprimées en pied de PDF devis et
+  // facture et figées sur la facture à l'émission. `name` reste le nom
+  // d'affichage (en-tête, écrans).
+  raisonSociale  String?
+  formeJuridique String?
+  capitalSocial  String? // tel qu'imprimé, ex. « 8 000 € »
+  rcsVille       String?
+  rcsNumero      String? // ex. « B 452 008 667 »
+  siren          String?
   address      String
   city         String @default("")
   postalCode   String @default("")
@@ -535,6 +545,13 @@ model Facture {
   nomBanqueEmetteur  String @default("")
   conditionsPaiement String @default("")
   nomEmetteur        String @default("")
+  // C-MENTIONS-LEGALES-EMETTEUR : figés à l'émission (null = pièce émise
+  // avant : pied de page d'origine conservé).
+  raisonSocialeEmetteur  String?
+  formeJuridiqueEmetteur String?
+  capitalSocialEmetteur  String?
+  rcsEmetteur            String? // « RCS Paris B 452 008 667 »
+  sirenEmetteur          String?
   adresseEmetteur    String @default("")
 
   // Référence commande client
