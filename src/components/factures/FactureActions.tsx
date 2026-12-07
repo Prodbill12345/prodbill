@@ -13,9 +13,15 @@ const ANNEES = [2023, 2024, 2025, 2026, 2027];
 interface FactureActionsProps {
   facture: Facture;
   hasRelances?: boolean; // pour libellé du bouton relancer
+  /** Champs d'adresse absents de la fiche client (avertissement à l'émission). */
+  clientAdresseManquante?: string[];
 }
 
-export function FactureActions({ facture, hasRelances = false }: FactureActionsProps) {
+export function FactureActions({
+  facture,
+  hasRelances = false,
+  clientAdresseManquante = [],
+}: FactureActionsProps) {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -109,7 +115,10 @@ export function FactureActions({ facture, hasRelances = false }: FactureActionsP
   }
 
   async function emettre() {
-    if (!confirm("Émettre cette facture ? Elle deviendra immuable et ne pourra plus être modifiée.")) return;
+    const avertissementAdresse = clientAdresseManquante.length
+      ? `\n\nAttention : la fiche client n'a pas d'adresse complète (${clientAdresseManquante.join(", ")} manquant). La facture sera émise sans.`
+      : "";
+    if (!confirm(`Émettre cette facture ? Elle deviendra immuable et ne pourra plus être modifiée.${avertissementAdresse}`)) return;
     const data = await post("emettre", "emettre");
     if (data) router.refresh();
   }
@@ -266,6 +275,22 @@ export function FactureActions({ facture, hasRelances = false }: FactureActionsP
               Annuler
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Adresse client absente : la facture partirait avec le seul nom du
+          client (mention obligatoire). Avertissement, pas de blocage. */}
+      {canEmettre && clientAdresseManquante.length > 0 && (
+        <div className="flex items-start gap-2 text-xs text-brand-ink bg-status-partial-bg rounded-[var(--radius-control)] px-3 py-2 mb-2 max-w-md ml-auto">
+          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <span>
+            La fiche client n&apos;a pas d&apos;adresse complète
+            ({clientAdresseManquante.join(", ")} manquant) : la facture serait émise
+            sans adresse client.{" "}
+            <a href={`/clients/${facture.clientId}/modifier`} className="font-medium underline">
+              Compléter la fiche client
+            </a>
+          </span>
         </div>
       )}
 

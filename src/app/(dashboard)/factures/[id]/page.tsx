@@ -13,6 +13,7 @@ import { formatFactureNumero } from "@/lib/facture-numero";
 import { BoldText } from "@/components/shared/BoldText";
 import { isRecapFacture, buildRecapDevisList } from "@/lib/facture-recap-view";
 import { FactureActions } from "@/components/factures/FactureActions";
+import { missingClientAddressFields } from "@/lib/client-adresse";
 import { FactureBdcField } from "@/components/factures/FactureBdcField";
 import { FactureDateReglementField } from "@/components/factures/FactureDateReglementField";
 import { FactureDateEmissionField } from "@/components/factures/FactureDateEmissionField";
@@ -181,6 +182,7 @@ export default async function FactureDetailPage({
           <FactureActions
             facture={facture}
             hasRelances={relancesHorsEnvoi.length > 0}
+            clientAdresseManquante={missingClientAddressFields(facture.client)}
           />
         </div>
       </div>
