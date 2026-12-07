@@ -27,7 +27,11 @@ export function FactureDateReglementField({ factureId, initialValue }: FactureDa
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dateReglement: newValue || null }),
     });
-    if (!res.ok) setError("Date non enregistrée.");
+    if (!res.ok) {
+      // C-DATE-PAIEMENT : message du serveur (futur, avant l'émission…).
+      const json = await res.json().catch(() => ({}));
+      setError(json.error ?? "Date non enregistrée.");
+    }
   }
 
   return (

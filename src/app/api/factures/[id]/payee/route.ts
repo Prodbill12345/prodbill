@@ -13,15 +13,21 @@
  *     ont statut=EMISE avec emiseAt=null (imports pre-champ-emiseAt).
  *   - statut != ANNULEE / BROUILLON / AVOIR
  *   - statut != PAYEE (idempotence : on retourne 200 silencieusement)
+ *
+ * C-DATE-PAIEMENT : corps optionnel { date: "YYYY-MM-DD" } = date réelle du
+ * paiement (défaut : aujourd'hui, heure de Paris). Pas dans le futur, pas
+ * avant la date d'émission. Posée sur dateReglement, datePaiement et le
+ * Paiement automatique.
  */
 
 import { requireAuth, handleAuthError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { computeMarquerPayeePlan } from "@/lib/facture-payee";
+import { datePaiementError, parisYmd } from "@/lib/date-paiement";
 
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -61,8 +67,15 @@ export async function POST(
       return Response.json({ data: { alreadyPaid: true } });
     }
 
+    const body = (await req.json().catch(() => ({}))) as { date?: unknown };
+    const ymd = typeof body.date === "string" && body.date.trim() ? body.date.trim() : parisYmd(new Date());
+    const dateError = datePaiementError(ymd, facture.dateEmission);
+    if (dateError) {
+      return Response.json({ error: dateError }, { status: 400 });
+    }
+    const datePaye = new Date(ymd);
+
     const plan = computeMarquerPayeePlan(facture.totalTtc, facture.paiements);
-    const now = new Date();
 
     await prisma.$transaction(async (tx) => {
       if (plan.shouldCreatePaiement) {
@@ -71,7 +84,7 @@ export async function POST(
             companyId: user.companyId,
             factureId: facture.id,
             montant: plan.autoMontant,
-            date: now,
+            date: datePaye,
             mode: plan.autoMode,
             notes: "Marqué payé manuellement",
           },
@@ -82,7 +95,8 @@ export async function POST(
         where: { id: facture.id },
         data: {
           statut: "PAYEE",
-          datePaiement: now,
+          datePaiement: datePaye,
+          dateReglement: datePaye,
         },
       });
     });
@@ -97,12 +111,13 @@ export async function POST(
       details: {
         numero: facture.numero,
         autoPaiementMontant: plan.shouldCreatePaiement ? plan.autoMontant : 0,
+        datePaiement: ymd,
       },
       factureId: facture.id,
     });
 
     return Response.json({
-      data: { statut: "PAYEE", datePaiement: now.toISOString() },
+      data: { statut: "PAYEE", datePaiement: datePaye.toISOString() },
     });
   } catch (err) {
     return handleAuthError(err);

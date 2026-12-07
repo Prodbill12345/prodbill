@@ -267,15 +267,16 @@ export default async function FactureDetailPage({
             />
             {/* Ticket #92 — affichage "Payée le DD/MM/YYYY" quand la
                 facture a été marquée payée via le bouton 1 clic.
-                datePaiement = timestamp système au moment du bascule
-                (à distinguer de dateReglement = saisie manuelle). */}
-            {facture.statut === "PAYEE" && facture.datePaiement && (
+                C-DATE-PAIEMENT : date réelle du paiement = dateReglement
+                (saisie à « Marquer payée », modifiable) ; datePaiement en
+                secours pour les factures payées avant. */}
+            {facture.statut === "PAYEE" && (facture.dateReglement ?? facture.datePaiement) && (
               <div className="mt-3 flex items-center gap-2 px-3 py-2 border border-status-success-bg rounded-[var(--radius-control)] bg-status-success-bg">
                 <span className="text-xs font-semibold text-brand-pistachio-ink">
                   ✓ Payée
                 </span>
                 <span className="text-sm text-brand-pistachio-ink">
-                  le {formatDate(facture.datePaiement)}
+                  le {formatDate(facture.dateReglement ?? facture.datePaiement)}
                 </span>
               </div>
             )}

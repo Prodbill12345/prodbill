@@ -7,6 +7,7 @@ import type { Facture } from "@/types";
 import { PdfModal } from "@/components/shared/PdfModal";
 import { BoldTextarea } from "@/components/forms/BoldTextarea";
 import { canEditFactureObjet } from "@/lib/facture-objet";
+import { datePaiementError, parisYmd } from "@/lib/date-paiement";
 
 const ANNEES = [2023, 2024, 2025, 2026, 2027];
 
@@ -27,6 +28,10 @@ export function FactureActions({
   const [toast, setToast] = useState<string | null>(null);
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  // C-DATE-PAIEMENT : « Marquer payée » demande la date réelle du paiement.
+  const [showPayee, setShowPayee] = useState(false);
+  const [payeeDate, setPayeeDate] = useState(() => parisYmd(new Date()));
+  const [payeeError, setPayeeError] = useState<string | null>(null);
 
   // Formulaire de correction
   const [showEdit, setShowEdit] = useState(false);
@@ -151,10 +156,30 @@ export function FactureActions({
   }
 
   async function marquerPayee() {
-    const data = await post("payee", "payee");
-    if (data) {
+    const dateEmission = facture.dateEmission ? new Date(facture.dateEmission) : null;
+    const err = datePaiementError(payeeDate, dateEmission);
+    if (err) {
+      setPayeeError(err);
+      return;
+    }
+    setPayeeError(null);
+    setLoading("payee");
+    try {
+      const res = await fetch(`/api/factures/${facture.id}/payee`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: payeeDate }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPayeeError(json.error ?? "Erreur");
+        return;
+      }
+      setShowPayee(false);
       showToast("Facture marquée payée");
       router.refresh();
+    } finally {
+      setLoading(null);
     }
   }
 
@@ -294,6 +319,45 @@ export function FactureActions({
         </div>
       )}
 
+      {/* C-DATE-PAIEMENT : date réelle du paiement (défaut : aujourd'hui). */}
+      {showPayee && canMarquerPayee && (
+        <div className="mb-2 ml-auto max-w-md bg-brand-paper border border-brand-rule rounded-[var(--radius-card)] p-3 space-y-2">
+          <label className="block text-xs font-medium text-brand-ink">
+            Date du paiement
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={payeeDate}
+              onChange={(e) => {
+                setPayeeDate(e.target.value);
+                setPayeeError(null);
+              }}
+              min={facture.dateEmission ? parisYmd(new Date(facture.dateEmission)) : undefined}
+              max={parisYmd(new Date())}
+              aria-label="Date du paiement"
+              className="px-2 py-1.5 text-sm border border-brand-rule rounded-md focus:outline-none focus:ring-1 focus:ring-brand-blue bg-brand-paper"
+            />
+            <button
+              onClick={marquerPayee}
+              disabled={loading !== null || !payeeDate}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-blue rounded-[var(--radius-control)] text-xs font-medium text-brand-cream hover:bg-brand-ink disabled:opacity-50 transition-colors"
+            >
+              {loading === "payee" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              Valider
+            </button>
+            <button
+              onClick={() => setShowPayee(false)}
+              className="flex items-center gap-1.5 px-3 py-1.5 border border-brand-rule rounded-[var(--radius-control)] text-xs font-medium text-brand-ink-muted hover:bg-brand-surface transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+              Annuler
+            </button>
+          </div>
+          {payeeError && <p className="text-brand-coral-ink text-xs">{payeeError}</p>}
+        </div>
+      )}
+
       <div className="flex gap-2 flex-wrap justify-end">
         <button
           onClick={() => setShowEdit((v) => !v)}
@@ -342,7 +406,11 @@ export function FactureActions({
             annulé via le bouton "Annuler le paiement" ci-dessous. */}
         {canMarquerPayee && (
           <button
-            onClick={marquerPayee}
+            onClick={() => {
+              setPayeeDate(parisYmd(new Date()));
+              setPayeeError(null);
+              setShowPayee((v) => !v);
+            }}
             disabled={loading !== null}
             className="flex items-center gap-2 px-3 py-2 bg-brand-blue rounded-[var(--radius-control)] text-sm font-medium text-brand-cream hover:bg-brand-ink disabled:opacity-50 transition-colors"
           >

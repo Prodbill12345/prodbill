@@ -5,6 +5,8 @@ import { canEditFactureObjet, cleanText } from "@/lib/facture-objet";
 import { del } from "@vercel/blob";
 import { z } from "zod";
 import { saisieDate } from "@/lib/zod-helpers";
+import { datePaiementError, parisYmd } from "@/lib/date-paiement";
+import { PAIEMENT_MODE_MARQUEE_MANUELLE } from "@/lib/facture-payee";
 
 const UpdateFactureSchema = z.object({
   numeroBdc: z.string().optional().nullable(),
@@ -58,13 +60,31 @@ export async function PUT(
       newDateEmissionIso !== existingDateEmissionIso;
     const isPostEmission = existing.statut !== "BROUILLON";
 
+    // C-DATE-PAIEMENT : date réelle du paiement, modifiable après coup (pas
+    // une mention figée). Contrôlée seulement si elle change : les factures
+    // déjà payées gardent leur date (dont les reprises re-datées, réglées
+    // « avant » leur date d'émission en base).
+    const existingDateReglementIso = existing.dateReglement
+      ? parisYmd(existing.dateReglement)
+      : null;
+    const newDateReglementIso = input.dateReglement?.trim() || null;
+    const dateReglementChanged =
+      input.dateReglement !== undefined && newDateReglementIso !== existingDateReglementIso;
+    if (dateReglementChanged && newDateReglementIso) {
+      const dateError = datePaiementError(newDateReglementIso, existing.dateEmission);
+      if (dateError) return Response.json({ error: dateError }, { status: 400 });
+    }
+
     const facture = await prisma.$transaction(async (tx) => {
       const updated = await tx.facture.update({
         where: { id },
         data: {
           ...(input.numeroBdc !== undefined && { numeroBdc: input.numeroBdc }),
-          ...(input.dateReglement !== undefined && {
-            dateReglement: input.dateReglement ? new Date(input.dateReglement) : null,
+          ...(dateReglementChanged && {
+            dateReglement: newDateReglementIso ? new Date(newDateReglementIso) : null,
+            // Facture payée : datePaiement suit la date réelle.
+            ...(existing.statut === "PAYEE" &&
+              newDateReglementIso && { datePaiement: new Date(newDateReglementIso) }),
           }),
           ...(input.dateEmission !== undefined && {
             dateEmission: input.dateEmission ? new Date(input.dateEmission) : null,
@@ -75,6 +95,33 @@ export async function PUT(
           }),
         },
       });
+
+      if (dateReglementChanged) {
+        // Le paiement automatique de « Marquer payée » porte la même date
+        // (suivi des paiements, tableau de bord).
+        if (newDateReglementIso && existing.statut === "PAYEE") {
+          await tx.paiement.updateMany({
+            where: { factureId: id, companyId: user.companyId, mode: PAIEMENT_MODE_MARQUEE_MANUELLE },
+            data: { date: new Date(newDateReglementIso) },
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            companyId: user.companyId,
+            userId: user.id,
+            userName: user.email,
+            action: "FACTURE_DATE_REGLEMENT_MODIFIED",
+            entityType: "Facture",
+            entityId: id,
+            factureId: id,
+            details: {
+              statut: existing.statut,
+              before: existingDateReglementIso,
+              after: newDateReglementIso,
+            },
+          },
+        });
+      }
 
       if (dateEmissionChanged && isPostEmission) {
         await tx.auditLog.create({

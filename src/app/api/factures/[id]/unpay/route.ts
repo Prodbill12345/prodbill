@@ -56,6 +56,9 @@ export async function POST(
         data: {
           statut: "EMISE",
           datePaiement: null,
+          // C-DATE-PAIEMENT : « Marquer payée » pose la date réelle sur
+          // dateReglement ; paiement annulé → plus de date de paiement.
+          dateReglement: null,
         },
       });
     });
@@ -70,6 +73,7 @@ export async function POST(
       details: {
         numero: facture.numero,
         autoPaiementsSupprimes: check.autoPaiementsIds.length,
+        dateReglementAvant: facture.dateReglement?.toISOString().slice(0, 10) ?? null,
       },
       factureId: facture.id,
     });

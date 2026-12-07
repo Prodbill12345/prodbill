@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { z } from "zod";
 import { requiredSaisieDate } from "@/lib/zod-helpers";
+import { datePaiementError } from "@/lib/date-paiement";
 
 const CreatePaiementSchema = z.object({
   factureId: z.string().min(1),
@@ -60,6 +61,12 @@ export async function POST(req: Request) {
       );
     }
 
+    // C-DATE-PAIEMENT : même règle que « Marquer payée ».
+    const dateError = datePaiementError(input.date.trim(), facture.dateEmission);
+    if (dateError) {
+      return Response.json({ error: dateError }, { status: 400 });
+    }
+
     const paiement = await prisma.paiement.create({
       data: {
         companyId: user.companyId,
@@ -88,7 +95,11 @@ export async function POST(req: Request) {
         where: { id: input.factureId },
         data: {
           statut: newStatut,
-          ...(newStatut === "PAYEE" ? { datePaiement: new Date() } : {}),
+          // C-DATE-PAIEMENT : date du paiement qui solde la facture, pas
+          // celle de la saisie.
+          ...(newStatut === "PAYEE"
+            ? { datePaiement: new Date(input.date), dateReglement: new Date(input.date) }
+            : {}),
         },
       });
     }
