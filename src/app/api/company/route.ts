@@ -1,7 +1,12 @@
 import { requireAuth, handleAuthError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { rcsNumeroError, sirenError } from "@/lib/mentions-legales";
+import {
+  normalizeCapitalSocial,
+  normalizeRcsNumero,
+  rcsNumeroError,
+  sirenError,
+} from "@/lib/mentions-legales";
 import { PDF_ACCENT_KEYS } from "@/design/tokens";
 
 const UpdateCompanySchema = z.object({
@@ -58,6 +63,14 @@ export async function PUT(req: Request) {
     for (const k of legalKeys) {
       if (input[k] !== undefined) input[k] = input[k]?.trim() || null;
     }
+    // C-CAPITAL-FORMAT : mis en forme à l'enregistrement (« 8 000 € »,
+    // « B 452 008 667 »), donc figé propre à l'émission.
+    if (input.capitalSocial !== undefined) {
+      const capital = normalizeCapitalSocial(input.capitalSocial);
+      if (!capital.ok) return Response.json({ error: capital.error }, { status: 400 });
+      input.capitalSocial = capital.value;
+    }
+    if (input.rcsNumero !== undefined) input.rcsNumero = normalizeRcsNumero(input.rcsNumero);
     if (input.siren !== undefined || input.rcsNumero !== undefined || input.siret !== undefined) {
       const current = await prisma.company.findUnique({
         where: { id: user.companyId },

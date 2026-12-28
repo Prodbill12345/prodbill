@@ -58,6 +58,48 @@ export function rcsNumeroError(rcsNumero: string | null | undefined, siren: stri
   return null;
 }
 
+/*
+ * C-CAPITAL-FORMAT — mise en forme À L'ENREGISTREMENT (Paramètres), jamais à
+ * l'affichage : la valeur stockée est déjà propre, donc figée propre à
+ * l'émission ; une valeur déjà figée n'est jamais reformatée (le document reçu
+ * fait foi). Espaces ASCII : les polices des PDF n'ont pas U+202F (cf.
+ * FacturePdf, euros()).
+ */
+
+export const CAPITAL_SOCIAL_ERROR = "Capital social : montant en euros attendu (ex : 8000).";
+
+export type NormalizeResult = { ok: true; value: string | null } | { ok: false; error: string };
+
+/** « 8000 », « 8 000 € », « 8.000 », « 8000 euros » → « 8 000 € » ; vide → null. */
+export function normalizeCapitalSocial(raw: string | null | undefined): NormalizeResult {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return { ok: true, value: null };
+  let s = trimmed.replace(/\s*(€|eur|euros?)\s*$/i, "").replace(/[\s  ]/g, "");
+  // « 8.000 » / « 1.500.000,50 » : points = séparateurs de milliers.
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replace(/\./g, "");
+  const m = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(s);
+  if (!m) return { ok: false, error: CAPITAL_SOCIAL_ERROR };
+  const entier = m[1].replace(/^0+(?=\d)/, "");
+  const decimales = m[2] && Number(m[2]) !== 0 ? "," + m[2].padEnd(2, "0") : "";
+  if (Number(entier) === 0 && !decimales) return { ok: false, error: CAPITAL_SOCIAL_ERROR };
+  return { ok: true, value: `${entier.replace(/\B(?=(\d{3})+(?!\d))/g, " ")}${decimales} €` };
+}
+
+/** Valeur stockée → contenu du champ de saisie (le « € » est affiché à côté). */
+export function capitalSocialSaisie(stored: string | null | undefined): string {
+  return (stored ?? "").replace(/\s*€\s*$/, "").trim();
+}
+
+/** « B452008667 » → « B 452 008 667 », « 990519571 » → « 990 519 571 » ; vide → null. */
+export function normalizeRcsNumero(raw: string | null | undefined): string | null {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return null;
+  const m = /^([A-Z])?(\d{9})$/.exec(trimmed.replace(/[\s  .]/g, "").toUpperCase());
+  if (!m) return trimmed; // forme inattendue : laissée telle quelle (contrôle SIREN à part)
+  const d = m[2];
+  return [m[1], d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(" ");
+}
+
 export interface MentionsLegales {
   raisonSociale: string | null;
   formeJuridique: string | null;

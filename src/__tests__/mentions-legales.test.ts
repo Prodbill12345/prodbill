@@ -4,6 +4,10 @@
  */
 
 import {
+  CAPITAL_SOCIAL_ERROR,
+  capitalSocialSaisie,
+  normalizeCapitalSocial,
+  normalizeRcsNumero,
   formatMentionsLegales,
   formatRcs,
   luhnOk,
@@ -90,5 +94,87 @@ describe("gel émetteur", () => {
     expect(mentionsLegalesFacture({ emiseAt: null, ...vide }, CALESON)).toBe(
       "CALE SON SAS au capital de 8 000 € — RCS Paris B 452 008 667"
     );
+  });
+});
+
+describe("C-CAPITAL-FORMAT — normalizeCapitalSocial", () => {
+  const ok = (raw: string) => {
+    const r = normalizeCapitalSocial(raw);
+    if (!r.ok) throw new Error(r.error);
+    return r.value;
+  };
+  it("met en forme les saisies de Vanda", () => {
+    expect(ok("8000")).toBe("8 000 €");
+    expect(ok("8000 €")).toBe("8 000 €");
+    expect(ok("2000 €")).toBe("2 000 €");
+    expect(ok("8 000 €")).toBe("8 000 €"); // déjà propre : inchangé
+  });
+  it("accepte espaces insécables, points de milliers, euros, décimales", () => {
+    expect(ok("8 000 €")).toBe("8 000 €");
+    expect(ok("1.500.000")).toBe("1 500 000 €");
+    expect(ok("10000 euros")).toBe("10 000 €");
+    expect(ok("1000 EUR")).toBe("1 000 €");
+    expect(ok("1000,5")).toBe("1 000,50 €");
+    expect(ok("1000.00")).toBe("1 000 €");
+    expect(ok("500")).toBe("500 €");
+    expect(ok("007500")).toBe("7 500 €");
+  });
+  it("vide → null", () => {
+    expect(normalizeCapitalSocial("")).toEqual({ ok: true, value: null });
+    expect(normalizeCapitalSocial("  ")).toEqual({ ok: true, value: null });
+    expect(normalizeCapitalSocial(null)).toEqual({ ok: true, value: null });
+  });
+  it("refuse ce qui n'est pas un montant en euros", () => {
+    for (const bad of ["huit mille", "8000 $", "0", "-8000", "8000 € 50", "8,000,000"]) {
+      expect(normalizeCapitalSocial(bad)).toEqual({ ok: false, error: CAPITAL_SOCIAL_ERROR });
+    }
+  });
+  it("champ de saisie : sans le « € »", () => {
+    expect(capitalSocialSaisie("8 000 €")).toBe("8 000");
+    expect(capitalSocialSaisie("8000 €")).toBe("8000");
+    expect(capitalSocialSaisie(null)).toBe("");
+  });
+});
+
+describe("C-CAPITAL-FORMAT — normalizeRcsNumero", () => {
+  it("espace le numéro", () => {
+    expect(normalizeRcsNumero("B452008667")).toBe("B 452 008 667");
+    expect(normalizeRcsNumero("b 452008667")).toBe("B 452 008 667");
+    expect(normalizeRcsNumero("990519571")).toBe("990 519 571");
+    expect(normalizeRcsNumero("B 452 008 667")).toBe("B 452 008 667");
+    expect(normalizeRcsNumero("452.008.667")).toBe("452 008 667");
+  });
+  it("vide → null ; forme inattendue laissée telle quelle", () => {
+    expect(normalizeRcsNumero("")).toBeNull();
+    expect(normalizeRcsNumero(" 12345 ")).toBe("12345");
+  });
+  it("pied de page Caleson / NONNA après réenregistrement", () => {
+    const pied = (raison: string, capital: string, rcs: string) =>
+      formatMentionsLegales({
+        raisonSociale: raison,
+        formeJuridique: "SAS",
+        capitalSocial: ok2(capital),
+        rcs: formatRcs("PARIS", normalizeRcsNumero(rcs)),
+      });
+    const ok2 = (v: string) => {
+      const r = normalizeCapitalSocial(v);
+      return r.ok ? r.value : null;
+    };
+    expect(pied("CALE SON SAS", "8000 €", "B452008667")).toBe(
+      "CALE SON SAS au capital de 8 000 € — RCS PARIS B 452 008 667"
+    );
+    expect(pied("NONNA", "2000 €", "990519571")).toBe(
+      "NONNA SAS au capital de 2 000 € — RCS PARIS 990 519 571"
+    );
+  });
+  it("une valeur figée n'est jamais reformatée", () => {
+    expect(
+      formatMentionsLegales({
+        raisonSociale: "CALE SON SAS",
+        formeJuridique: "SAS",
+        capitalSocial: "8000 €",
+        rcs: "RCS PARIS B452008667",
+      })
+    ).toBe("CALE SON SAS au capital de 8000 € — RCS PARIS B452008667");
   });
 });

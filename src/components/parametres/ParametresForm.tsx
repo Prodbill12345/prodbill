@@ -11,7 +11,16 @@ import { InputPct } from "@/components/forms/InputPct";
 import { parsePctInput, decimalToPct, pctToDecimal } from "@/lib/parse-pct";
 import { pdfAccents, PDF_ACCENT_KEYS } from "@/design/tokens";
 import { toPdfAccentKey } from "@/lib/pdf-accent";
-import { formatMentionsLegales, formatRcs, rcsNumeroError, sirenError, sirenFromSiretDigits } from "@/lib/mentions-legales";
+import {
+  capitalSocialSaisie,
+  formatMentionsLegales,
+  formatRcs,
+  normalizeCapitalSocial,
+  normalizeRcsNumero,
+  rcsNumeroError,
+  sirenError,
+  sirenFromSiretDigits,
+} from "@/lib/mentions-legales";
 
 // Les taux sont saisis et validés en POURCENTAGE (0..100) côté UI.
 // Conversion en décimal (0..1) au moment de l'envoi à l'API (onSubmit).
@@ -46,6 +55,8 @@ const ParametresSchema = z.object({
   if (e) ctx.addIssue({ code: "custom", message: e, path: ["siren"] });
   const r = rcsNumeroError(d.rcsNumero, d.siren || sirenFromSiretDigits(d.siret));
   if (r) ctx.addIssue({ code: "custom", message: r, path: ["rcsNumero"] });
+  const c = normalizeCapitalSocial(d.capitalSocial);
+  if (!c.ok) ctx.addIssue({ code: "custom", message: c.error, path: ["capitalSocial"] });
 });
 
 type ParametresData = z.infer<typeof ParametresSchema>;
@@ -68,6 +79,7 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<ParametresData>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,7 +102,7 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
       conditionsPaiement: company.conditionsPaiement,
       raisonSociale: company.raisonSociale ?? "",
       formeJuridique: company.formeJuridique ?? "",
-      capitalSocial: company.capitalSocial ?? "",
+      capitalSocial: capitalSocialSaisie(company.capitalSocial),
       rcsVille: company.rcsVille ?? "",
       rcsNumero: company.rcsNumero ?? "",
       siren: company.siren ?? "",
@@ -176,12 +188,24 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
         return;
       }
 
+      // C-CAPITAL-FORMAT : le champ reprend la valeur mise en forme par le serveur.
+      const saved = (await res.json()).data;
+      if (saved) {
+        setValue("capitalSocial", capitalSocialSaisie(saved.capitalSocial));
+        setValue("rcsNumero", saved.rcsNumero ?? "");
+      }
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } finally {
       setSaving(false);
     }
   }
+
+  // Aperçu = ce qui sera enregistré (et figé) ; saisie invalide montrée telle quelle.
+  const capitalApercu = (v: string) => {
+    const c = normalizeCapitalSocial(v);
+    return c.ok ? c.value : v;
+  };
 
   const fieldProps = (disabled = false) => ({
     disabled: !canEdit || disabled,
@@ -376,7 +400,19 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
             <label className="block text-sm font-medium text-brand-ink mb-1">
               Capital social
             </label>
-            <input {...register("capitalSocial")} placeholder="ex : 8 000 €" {...fieldProps()} />
+            <div className="relative">
+              <input
+                {...register("capitalSocial")}
+                inputMode="decimal"
+                placeholder="ex : 8000"
+                {...fieldProps()}
+                className={fieldProps().className + " pr-8"}
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-brand-ink-muted">€</span>
+            </div>
+            {errors.capitalSocial && (
+              <p className="text-brand-coral-ink text-xs mt-1">{errors.capitalSocial.message}</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-brand-ink mb-1">
@@ -418,8 +454,8 @@ export function ParametresForm({ company, userRole }: ParametresFormProps) {
               {formatMentionsLegales({
                 raisonSociale: watch("raisonSociale"),
                 formeJuridique: watch("formeJuridique"),
-                capitalSocial: watch("capitalSocial"),
-                rcs: formatRcs(watch("rcsVille"), watch("rcsNumero")),
+                capitalSocial: capitalApercu(watch("capitalSocial")),
+                rcs: formatRcs(watch("rcsVille"), normalizeRcsNumero(watch("rcsNumero"))),
               }) ?? watch("name")}{" "}
               — SIRET {watch("siret")} — TVA {watch("tvaIntra")}
             </p>
