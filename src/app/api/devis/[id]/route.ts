@@ -14,6 +14,7 @@ import { modificationsSignalees } from "@/lib/devis-verrou";
 import { logAudit } from "@/lib/audit";
 import { refreshBrouillonFacturesForDevis } from "@/lib/facture-recompute";
 import { z } from "zod";
+import { catalogueIdsValides, categorieLigneData } from "@/lib/catalogue-lignes-db";
 
 const LigneSchema = z.object({
   id: z.string().optional(),
@@ -27,6 +28,10 @@ const LigneSchema = z.object({
   horsMarge: z.boolean().optional().default(false),
   // FEAT-LIGNE-HORS-CS : exclut la ligne de la base des charges sociales.
   horsCS: z.boolean().optional().default(false),
+  // C-CATALOGUE-LIGNES : étiquettes d'analyse (sans effet sur les calculs).
+  categorie: z.enum(["VOIX_OFF", "STUDIO", "MUSIQUE", "AUTRE"]).nullable().optional(),
+  sousCategorie: z.string().trim().max(200).nullable().optional(),
+  catalogueLigneId: optionalFkId,
   ordre: z.number().int(),
 });
 
@@ -145,6 +150,8 @@ export async function PUT(
 
     const body = await req.json();
     const input = UpdateDevisSchema.parse(body);
+    // C-CATALOGUE-LIGNES : liens catalogue limités à la société.
+    const catalogueIds = await catalogueIdsValides(prisma, user.companyId, input.sections);
 
     // IMMUABILITE-FACTURE commit 2 — verrou métier (src/lib/devis-verrou.ts) :
     // calculé sur les pièces mono ET récap, avoirs compris.
@@ -294,6 +301,7 @@ export async function PUT(
                     agentId: ligne.agentId ?? null,
                     horsMarge: ligne.horsMarge ?? false,
                     horsCS: ligne.horsCS ?? false,
+                    ...categorieLigneData(ligne, catalogueIds),
                     ordre: ligne.ordre,
                   })),
                 },

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
 import { ParametresForm } from "@/components/parametres/ParametresForm";
 import { DocumentsSection } from "@/components/parametres/DocumentsSection";
+import { CatalogueSection } from "@/components/parametres/CatalogueSection";
 
 export default async function ParametresPage() {
   const user = await getCurrentUser();
@@ -19,6 +20,7 @@ export default async function ParametresPage() {
         <p className="text-brand-ink-muted mt-1">Configuration de votre société</p>
       </div>
       <ParametresForm company={company} userRole={user.role} />
+      <CatalogueSection canEdit={user.role === "ADMIN"} />
       <DocumentsSection canEdit={user.role === "ADMIN"} />
     </div>
   );

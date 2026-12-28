@@ -50,6 +50,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { LigneCatalogueSelect } from "./LigneCatalogueSelect";
+import { ligneDepuisCatalogue, type CatalogueEntree } from "@/lib/catalogue-lignes";
 import {
   SECTIONS_REORDER_BLOCKED_MESSAGE,
   buildSectionsPayload,
@@ -75,6 +77,14 @@ const LigneSchema = z.object({
   agentId: z.string().optional(),
   horsMarge: z.boolean().optional(),
   horsCS: z.boolean().optional(),
+  // C-CATALOGUE-LIGNES : étiquettes d'analyse (pas de champ de saisie : posées
+  // par setValue ; "" toléré par prudence).
+  categorie: z.preprocess(
+    (v) => (v === "" ? null : v),
+    z.enum(["VOIX_OFF", "STUDIO", "MUSIQUE", "AUTRE"]).nullable().optional()
+  ),
+  sousCategorie: z.string().nullable().optional(),
+  catalogueLigneId: z.string().nullable().optional(),
 });
 
 const SectionSchema = z.object({
@@ -180,6 +190,9 @@ interface DevisInitialData {
       agentId?: string | null;
       horsMarge?: boolean;
       horsCS?: boolean;
+      categorie?: "VOIX_OFF" | "STUDIO" | "MUSIQUE" | "AUTRE" | null;
+      sousCategorie?: string | null;
+      catalogueLigneId?: string | null;
     }[];
   }[];
 }
@@ -222,6 +235,8 @@ interface DevisBuilderProps {
    * IMMUABILITE-FACTURE commit 2 — verrou métier calculé côté serveur
    * (src/lib/devis-verrou.ts). La route PUT applique la même règle.
    */
+  /** C-CATALOGUE-LIGNES : entrées actives du catalogue de la société. */
+  catalogue?: CatalogueEntree[];
   verrou?: {
     niveau: "LIBRE" | "ACOMPTE" | "COMPLET" | "HISTORIQUE";
     bandeau: string | null;
@@ -240,6 +255,7 @@ export function DevisBuilder({
   devisId,
   initialData,
   historicalImportWarning = false,
+  catalogue = [],
   verrou,
 }: DevisBuilderProps) {
   // Montants verrouillés : sections grisées, réordonnancement compris.
@@ -437,6 +453,10 @@ export function DevisBuilder({
           quantite: Number(l.quantite) || 0,
           prixUnit: Number(l.prixUnit) || 0,
           tauxIndexation: Number(l.tauxIndexation) || 0,
+          // C-CATALOGUE-LIGNES : le modèle garde la catégorie.
+          categorie: l.categorie ?? null,
+          sousCategorie: l.sousCategorie ?? null,
+          catalogueLigneId: l.catalogueLigneId ?? null,
           ordre: li,
         })),
       }));
@@ -955,6 +975,7 @@ export function DevisBuilder({
               canRemove={sectionFields.length > 1}
               watchedLignes={watchedValues.sections?.[si]?.lignes ?? []}
               agents={sortedAgents}
+              catalogue={catalogue}
               comediens={sortedComediens}
             />
           ))}
@@ -1170,6 +1191,7 @@ interface SectionBlockProps {
   watchedLignes: Partial<z.infer<typeof LigneSchema>>[];
   agents: AgentRef[];
   comediens: ComedienRef[];
+  catalogue: CatalogueEntree[];
 }
 
 function SectionBlock({
@@ -1188,6 +1210,7 @@ function SectionBlock({
   watchedLignes,
   agents,
   comediens,
+  catalogue,
 }: SectionBlockProps) {
   const {
     attributes,
@@ -1288,7 +1311,7 @@ function SectionBlock({
         return s + base + indexation;
       }, 0) * 0.1 * 100
     ) / 100;
-    append({ libelle: "Agent Voix Off (10%)", tag: "AGENT", quantite: 1, prixUnit: prix });
+    append({ libelle: "Agent Voix Off (10%)", tag: "AGENT", quantite: 1, prixUnit: prix, categorie: "VOIX_OFF" });
   }
 
   // ── Auto-sélection de l'agent depuis le comédien ─────────────────────────────
@@ -1471,8 +1494,26 @@ function SectionBlock({
             const indexationMontant = Math.round(total * (Number(ligne.tauxIndexation) || 0) / 100 * 100) / 100;
             const comedienField = register(`sections.${sectionIndex}.lignes.${li}.comedienId`);
             const agentField = register(`sections.${sectionIndex}.lignes.${li}.agentId`);
+            const base = `sections.${sectionIndex}.lignes.${li}`;
             return (
               <Fragment key={field.id}>
+              {/* C-CATALOGUE-LIGNES : catégorie puis sous-catégorie (pré-remplit la ligne). */}
+              <LigneCatalogueSelect
+                catalogue={catalogue}
+                categorie={ligne.categorie}
+                catalogueLigneId={ligne.catalogueLigneId}
+                tag={tagValue}
+                onCategorie={(c) => {
+                  setValue(`${base}.categorie`, c, { shouldDirty: true });
+                  setValue(`${base}.sousCategorie`, null, { shouldDirty: true });
+                  setValue(`${base}.catalogueLigneId`, null, { shouldDirty: true });
+                }}
+                onSousCategorie={(e) => {
+                  for (const [k, v] of Object.entries(ligneDepuisCatalogue(e, pu))) {
+                    setValue(`${base}.${k}`, v, { shouldDirty: true, shouldValidate: k === "libelle" });
+                  }
+                }}
+              />
               <div
                 className="grid grid-cols-[minmax(6.5rem,1.3fr)_minmax(3.5rem,0.7fr)_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)_28px] @2xl:grid-cols-[minmax(0,1fr)_120px_80px_80px_80px_32px] gap-x-2 gap-y-1.5 items-center @max-2xl:pb-2.5 @max-2xl:border-b @max-2xl:border-brand-rule/70"
               >

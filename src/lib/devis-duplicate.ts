@@ -137,6 +137,10 @@ export function buildDuplicatedDevisData(
             paiementComedien: ligne.paiementComedien,
             horsMarge: ligne.horsMarge,
             horsCS: ligne.horsCS,
+            // C-CATALOGUE-LIGNES : même société (vérifié plus haut).
+            categorie: ligne.categorie,
+            sousCategorie: ligne.sousCategorie,
+            catalogueLigneId: ligne.catalogueLigneId,
             ordre: ligne.ordre,
           })),
         },

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, LayoutTemplate, Users, Trash2, CheckCircle2 } from "lucide-react";
 import { DevisBuilder } from "./DevisBuilder";
+import type { CatalogueEntree } from "@/lib/catalogue-lignes";
 import type { Client } from "@/types";
 
 type TemplateLigne = {
@@ -11,6 +12,9 @@ type TemplateLigne = {
   quantite: number;
   prixUnit: number;
   tauxIndexation: number;
+  categorie?: "VOIX_OFF" | "STUDIO" | "MUSIQUE" | "AUTRE" | null;
+  sousCategorie?: string | null;
+  catalogueLigneId?: string | null;
   ordre: number;
 };
 
@@ -48,9 +52,10 @@ interface NouveauDevisClientProps {
     tauxMarge: number;
   };
   templates: DevisTemplate[];
+  catalogue: CatalogueEntree[];
 }
 
-export function NouveauDevisClient({ clients, agents, comediens, defaultTaux, templates }: NouveauDevisClientProps) {
+export function NouveauDevisClient({ clients, agents, comediens, defaultTaux, templates, catalogue }: NouveauDevisClientProps) {
   const [showPicker, setShowPicker] = useState(false);
   const [activeTemplate, setActiveTemplate] = useState<DevisTemplate | null>(null);
 
@@ -80,6 +85,9 @@ export function NouveauDevisClient({ clients, agents, comediens, defaultTaux, te
             quantite: l.quantite,
             prixUnit: l.prixUnit,
             tauxIndexation: l.tauxIndexation,
+            categorie: l.categorie ?? null,
+            sousCategorie: l.sousCategorie ?? null,
+            catalogueLigneId: l.catalogueLigneId ?? null,
           })),
         })),
       }
@@ -184,6 +192,7 @@ export function NouveauDevisClient({ clients, agents, comediens, defaultTaux, te
         clients={clients}
         agents={agents}
         comediens={comediens}
+        catalogue={catalogue}
         defaultTaux={defaultTaux}
         initialData={initialData}
       />

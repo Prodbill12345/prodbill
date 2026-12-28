@@ -21,7 +21,7 @@
  * encore reprises par le backfill ; brouillons).
  */
 
-import type { LigneTag } from "@prisma/client";
+import type { LigneTag, CategorieLigne } from "@prisma/client";
 import {
   buildRecapDevisList,
   isRecapFacture,
@@ -54,6 +54,8 @@ export const DEVIS_VIEW_SELECT = {
         select: {
           id: true, libelle: true, tag: true, quantite: true, prixUnit: true,
           total: true, tauxIndexation: true, horsMarge: true, horsCS: true,
+          // C-CATALOGUE-LIGNES : copiés au gel (analyses).
+          categorie: true, sousCategorie: true, catalogueLigneId: true,
         },
       },
     },
@@ -91,6 +93,10 @@ export interface DevisViewLigne {
   tauxIndexation: number;
   horsMarge?: boolean;
   horsCS?: boolean;
+  // C-CATALOGUE-LIGNES (analyses, jamais imprimés).
+  categorie?: CategorieLigne | null;
+  sousCategorie?: string | null;
+  catalogueLigneId?: string | null;
 }
 
 export interface DevisViewSection {
@@ -118,6 +124,9 @@ export interface SnapshotLigneData {
   horsCS: boolean;
   sourceDevisId: string | null;
   sourceDevisNumero: string | null;
+  categorie: CategorieLigne | null;
+  sousCategorie: string | null;
+  catalogueLigneId: string | null;
 }
 
 export interface SnapshotData {
@@ -181,6 +190,9 @@ export function buildFactureSnapshot(params: {
             horsCS: false,
             sourceDevisId: d.id,
             sourceDevisNumero: d.numero,
+            categorie: null,
+            sousCategorie: null,
+            catalogueLigneId: null,
           })),
         },
       ]
@@ -199,6 +211,9 @@ export function buildFactureSnapshot(params: {
           horsCS: l.horsCS ?? false,
           sourceDevisId: null,
           sourceDevisNumero: null,
+          categorie: l.categorie ?? null,
+          sousCategorie: l.sousCategorie ?? null,
+          catalogueLigneId: l.catalogueLigneId ?? null,
         })),
       }));
   return {

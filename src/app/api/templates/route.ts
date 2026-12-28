@@ -8,6 +8,10 @@ const LigneTemplateSchema = z.object({
   quantite: z.number(),
   prixUnit: z.number().min(0),
   tauxIndexation: z.number().min(0).max(100).default(0),
+  // C-CATALOGUE-LIGNES : catégorie gardée dans le modèle (JSON).
+  categorie: z.enum(["VOIX_OFF", "STUDIO", "MUSIQUE", "AUTRE"]).nullable().optional(),
+  sousCategorie: z.string().max(200).nullable().optional(),
+  catalogueLigneId: z.string().nullable().optional(),
   ordre: z.number().int(),
 });
 

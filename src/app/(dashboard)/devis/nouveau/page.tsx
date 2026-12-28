@@ -15,7 +15,7 @@ export default async function NouveauDevisPage() {
   if (!company) redirect("/sign-in");
 
   const db = scopedPrisma(user.companyId);
-  const [clients, templates, agents, comediens] = await Promise.all([
+  const [clients, templates, agents, comediens, catalogue] = await Promise.all([
     db.client.findMany({
       orderBy: { name: "asc" },
     }),
@@ -32,6 +32,12 @@ export default async function NouveauDevisPage() {
       // agentId : auto-sélection de l'agent depuis le comédien (DevisBuilder).
       select: { id: true, prenom: true, nom: true, agentId: true },
       orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    }),
+    db.catalogueLigne.findMany({
+      // C-CATALOGUE-LIGNES : entrées actives, pour le DevisBuilder.
+      where: { actif: true },
+      select: { id: true, categorie: true, libelle: true, quantiteDefaut: true, prixDefaut: true, tag: true, horsMarge: true, horsCS: true },
+      orderBy: [{ categorie: "asc" }, { ordre: "asc" }, { libelle: "asc" }],
     }),
   ]);
 
@@ -70,6 +76,7 @@ export default async function NouveauDevisPage() {
           clients={clients}
           agents={agents}
           comediens={comediens}
+          catalogue={catalogue}
           defaultTaux={defaultTaux}
           templates={templates}
         />

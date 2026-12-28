@@ -10,6 +10,7 @@ import {
   validateTvaMention,
 } from "@/lib/zod-helpers";
 import { z } from "zod";
+import { catalogueIdsValides, categorieLigneData } from "@/lib/catalogue-lignes-db";
 
 const LigneSchema = z.object({
   libelle: z.string().min(1),
@@ -22,6 +23,10 @@ const LigneSchema = z.object({
   horsMarge: z.boolean().optional().default(false),
   // FEAT-LIGNE-HORS-CS : exclut la ligne de la base des charges sociales.
   horsCS: z.boolean().optional().default(false),
+  // C-CATALOGUE-LIGNES : étiquettes d'analyse (sans effet sur les calculs).
+  categorie: z.enum(["VOIX_OFF", "STUDIO", "MUSIQUE", "AUTRE"]).nullable().optional(),
+  sousCategorie: z.string().trim().max(200).nullable().optional(),
+  catalogueLigneId: optionalFkId,
   ordre: z.number().int(),
 });
 
@@ -86,6 +91,8 @@ export async function POST(req: Request) {
     const user = await requireAuth("devis:create");
     const body = await req.json();
     const input = CreateDevisSchema.parse(body);
+    // C-CATALOGUE-LIGNES : liens catalogue limités à la société.
+    const catalogueIds = await catalogueIdsValides(prisma, user.companyId, input.sections);
 
     // Vérifier que le client appartient à cette société
     const client = await prisma.client.findFirst({
@@ -162,6 +169,7 @@ export async function POST(req: Request) {
                 agentId: ligne.agentId ?? null,
                 horsMarge: ligne.horsMarge ?? false,
                 horsCS: ligne.horsCS ?? false,
+                ...categorieLigneData(ligne, catalogueIds),
                 ordre: ligne.ordre,
               })),
             },

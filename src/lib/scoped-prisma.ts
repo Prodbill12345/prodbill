@@ -62,6 +62,8 @@ const SCOPED_MODELS = new Set([
   "AuditLog",
   "Document",
   "DevisTemplate",
+  // C-CATALOGUE-LIGNES
+  "CatalogueLigne",
 ]);
 
 // Modèles avec unicité composée (companyId, numero).

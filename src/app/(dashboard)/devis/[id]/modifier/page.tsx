@@ -39,7 +39,7 @@ export default async function ModifierDevisPage({
   // IMMUABILITE-FACTURE commit 2 : verrou métier (même calcul que la route PUT).
   const verrou = await chargerDevisVerrou(prisma, user.companyId, id);
 
-  const [clients, agents, comediens] = await Promise.all([
+  const [clients, agents, comediens, catalogue] = await Promise.all([
     db.client.findMany({
       orderBy: { name: "asc" },
     }),
@@ -51,6 +51,12 @@ export default async function ModifierDevisPage({
       // agentId : auto-sélection de l'agent depuis le comédien (DevisBuilder).
       select: { id: true, prenom: true, nom: true, agentId: true },
       orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    }),
+    db.catalogueLigne.findMany({
+      // C-CATALOGUE-LIGNES : entrées actives, pour le DevisBuilder.
+      where: { actif: true },
+      select: { id: true, categorie: true, libelle: true, quantiteDefaut: true, prixDefaut: true, tag: true, horsMarge: true, horsCS: true },
+      orderBy: [{ categorie: "asc" }, { ordre: "asc" }, { libelle: "asc" }],
     }),
   ]);
 
@@ -103,6 +109,9 @@ export default async function ModifierDevisPage({
         tauxIndexation: l.tauxIndexation ?? 0,
         horsMarge: l.horsMarge,
         horsCS: l.horsCS,
+        categorie: l.categorie,
+        sousCategorie: l.sousCategorie,
+        catalogueLigneId: l.catalogueLigneId,
       })),
     })),
   };
@@ -129,6 +138,7 @@ export default async function ModifierDevisPage({
         defaultTaux={defaultTaux}
         devisId={id}
         initialData={initialData}
+        catalogue={catalogue}
         verrou={{
           niveau: verrou.niveau,
           bandeau: devisVerrouBandeau(verrou),
