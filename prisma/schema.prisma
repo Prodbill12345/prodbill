@@ -34,6 +34,15 @@ enum LigneTag {
   AGENT          // Commission agent voix off (10% des lignes Artistes sélectionnées)
 }
 
+// C-CATALOGUE-LIGNES : étiquette d'analyse d'une ligne. Indépendante du TAG,
+// qui seul porte les calculs (une ligne MUSIQUE peut être taguée ARTISTE).
+enum CategorieLigne {
+  VOIX_OFF
+  STUDIO
+  MUSIQUE
+  AUTRE
+}
+
 enum DevisStatut {
   BROUILLON
   VALIDE // Validé en interne (Vanda) — facturable, sans envoi mail client (#96)
@@ -145,6 +154,7 @@ model Company {
   counters    Counter[]
   auditLogs   AuditLog[]
   templates   DevisTemplate[]
+  catalogueLignes CatalogueLigne[]
   documents  Document[]
   budgets    BudgetPrevisionnel[]
   agents     Agent[]
@@ -471,8 +481,41 @@ model DevisLigne {
   horsCS         Boolean    @default(false)
   ordre          Int
 
+  // C-CATALOGUE-LIGNES : catégorie / sous-catégorie (analyses). Sans effet sur
+  // les calculs. `sousCategorie` = nom de l'entrée au moment du choix ;
+  // `catalogueLigneId` garde le lien si l'entrée est renommée.
+  categorie        CategorieLigne?
+  sousCategorie    String?
+  catalogueLigneId String?
+  catalogueLigne   CatalogueLigne? @relation(fields: [catalogueLigneId], references: [id], onDelete: SetNull)
+
   @@index([sectionId])
   @@index([companyId])
+}
+
+// C-CATALOGUE-LIGNES : catalogue de lignes pré-remplies, par société, géré
+// dans les Paramètres. Une entrée est archivée (actif = false), jamais
+// supprimée : les lignes passées gardent leur sous-catégorie.
+model CatalogueLigne {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  categorie      CategorieLigne
+  libelle        String
+  quantiteDefaut Float    @default(1)
+  prixDefaut     Float? // null = prix saisi par Vanda (VOIX-OFF, MUSIQUE)
+  tag            LigneTag
+  horsMarge      Boolean  @default(false)
+  horsCS         Boolean  @default(false)
+  ordre          Int      @default(0)
+  actif          Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  devisLignes DevisLigne[]
+
+  @@index([companyId, categorie, ordre])
 }
 
 // ─────────────────────────────────────────────
@@ -676,6 +719,11 @@ model FactureLigne {
   // Récap multi-devis uniquement.
   sourceDevisId     String?
   sourceDevisNumero String?
+  // C-CATALOGUE-LIGNES : copiés du devis au gel (analyses). Pas de clé
+  // étrangère : la pièce figée ne dépend pas du catalogue.
+  categorie        CategorieLigne?
+  sousCategorie    String?
+  catalogueLigneId String?
 
   @@index([sectionId])
   @@index([companyId])
