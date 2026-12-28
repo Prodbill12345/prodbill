@@ -9,8 +9,9 @@ import {
   validateTvaMention,
 } from "@/lib/zod-helpers";
 import { del } from "@vercel/blob";
-import { evaluateClientChange } from "@/lib/devis-client-change";
-import { evaluateSectionReorder, SECTIONS_REORDER_BLOCKED_MESSAGE } from "@/lib/devis-sections";
+import { chargerDevisVerrou } from "@/lib/devis-verrou-db";
+import { modificationsSignalees } from "@/lib/devis-verrou";
+import { logAudit } from "@/lib/audit";
 import { refreshBrouillonFacturesForDevis } from "@/lib/facture-recompute";
 import { z } from "zod";
 
@@ -114,8 +115,27 @@ export async function PUT(
       // #99 : on compte aussi les liens FactureDevis (factures récap multi-devis
       // où devisId n'est pas renseigné) en plus des factures mono.
       include: {
-        _count: { select: { factures: true, factureLinks: true } },
-        sections: { select: { id: true }, orderBy: { ordre: "asc" } },
+        // IMMUABILITE-FACTURE commit 2 : contenu des sections pour comparer
+        // avec la modification reçue (verrou métier).
+        sections: {
+          orderBy: { ordre: "asc" },
+          select: {
+            id: true,
+            titre: true,
+            lignes: {
+              orderBy: { ordre: "asc" },
+              select: {
+                libelle: true,
+                tag: true,
+                quantite: true,
+                prixUnit: true,
+                tauxIndexation: true,
+                horsMarge: true,
+                horsCS: true,
+              },
+            },
+          },
+        },
       },
     });
 
@@ -126,26 +146,33 @@ export async function PUT(
     const body = await req.json();
     const input = UpdateDevisSchema.parse(body);
 
-    // Changement de client (BUG-DEVIS-EDIT-CLIENT) : règle métier déléguée au
-    // helper pur, puis validation d'appartenance au tenant côté DB.
-    const clientDecision = evaluateClientChange({
-      currentClientId: existing.clientId,
-      currentStatut: existing.statut,
-      facturesCount: existing._count.factures,
-      factureLinksCount: existing._count.factureLinks,
-      newClientId: input.clientId,
-    });
+    // IMMUABILITE-FACTURE commit 2 — verrou métier (src/lib/devis-verrou.ts) :
+    // calculé sur les pièces mono ET récap, avoirs compris.
+    const verrou = await chargerDevisVerrou(prisma, user.companyId, id);
+    const refuser = async (champ: string, message: string) => {
+      await logAudit({
+        companyId: user.companyId,
+        userId: user.id,
+        userName: user.name,
+        action: "DEVIS_VERROU_REFUS",
+        entityType: "Devis",
+        entityId: id,
+        devisId: id,
+        details: { numero: existing.numero, niveau: verrou.niveau, champ, pieces: verrou.pieces },
+      });
+      return Response.json({ error: message }, { status: 400 });
+    };
 
-    if (clientDecision === "blocked-factures") {
-      return Response.json(
-        {
-          error:
-            "Impossible de changer le client : une facture a déjà été créée depuis ce devis.",
-        },
-        { status: 400 }
-      );
-    }
-    if (clientDecision === "allowed") {
+    // Changement de client (BUG-DEVIS-EDIT-CLIENT) : refusé dès qu'une pièce
+    // existe, brouillon compris (décision 2), sauf pièces figées annulées.
+    const clientChange = input.clientId !== undefined && input.clientId !== existing.clientId;
+    if (clientChange) {
+      if (!verrou.clientModifiable) {
+        return refuser(
+          "clientId",
+          "Impossible de changer le client : une facture a déjà été créée depuis ce devis."
+        );
+      }
       // Le nouveau client doit appartenir à la même société (miroir du POST).
       const client = await prisma.client.findFirst({
         where: { id: input.clientId, companyId: user.companyId },
@@ -156,21 +183,23 @@ export async function PUT(
       }
     }
 
-    const clientChange = clientDecision === "allowed";
-
-    // Réordonnancement des sections (C-DEVIS-SECTIONS-REORDER) : même verrou
-    // que le client — une facture lit les sections du devis en direct.
-    if (input.sections) {
-      const reorderDecision = evaluateSectionReorder({
-        existingSectionIds: existing.sections.map((s) => s.id),
-        incomingSourceIds: input.sections.map((s) => s.sourceId),
-        facturesCount: existing._count.factures,
-        factureLinksCount: existing._count.factureLinks,
-      });
-      if (reorderDecision === "blocked-factures") {
-        return Response.json({ error: SECTIONS_REORDER_BLOCKED_MESSAGE }, { status: 400 });
-      }
-    }
+    // Variante « avertir » : montants, sections (contenu, et ordre en
+    // HISTORIQUE), objet ne sont plus refusés ; comparés au contenu en base
+    // (l'éditeur renvoie tout) et tracés dans DEVIS_UPDATED.
+    const champsSignales = modificationsSignalees(
+      verrou,
+      {
+        objet: existing.objet,
+        tauxCsComedien: existing.tauxCsComedien,
+        tauxCsTech: existing.tauxCsTech,
+        tauxFg: existing.tauxFg,
+        tauxMarge: existing.tauxMarge,
+        tauxTva: existing.tauxTva,
+        remise: existing.remise,
+        sections: existing.sections,
+      },
+      input
+    );
 
     // Recalculer si les sections sont mises à jour
     let totaux = {};
@@ -289,6 +318,47 @@ export async function PUT(
       return updated;
     });
 
+    // AuditLog DEVIS_UPDATED : champs modifiés, avant / après.
+    const avantApres: Record<string, { avant: unknown; apres: unknown }> = {};
+    const suivis = [
+      "clientId", "objet", "nomProjet", "refDevis", "annee", "tauxCsComedien", "tauxCsTech",
+      "tauxFg", "tauxMarge", "tauxTva", "tvaMention", "remise", "totalHt", "totalTtc",
+      "dateEmission", "dateValidite", "dateSeance", "periodeExploitationDebut",
+      "periodeExploitationFin", "periodeExploitationLibelle",
+    ] as const;
+    const norm = (v: unknown) => (v instanceof Date ? v.toISOString() : v ?? null);
+    for (const k of suivis) {
+      const avant = norm((existing as Record<string, unknown>)[k]);
+      const apres = norm((devis as Record<string, unknown>)[k]);
+      if (JSON.stringify(avant) !== JSON.stringify(apres)) avantApres[k] = { avant, apres };
+    }
+    const nbLignes = (secs: { lignes: unknown[] }[]) => secs.reduce((n, s) => n + s.lignes.length, 0);
+    await logAudit({
+      companyId: user.companyId,
+      userId: user.id,
+      userName: user.name,
+      action: "DEVIS_UPDATED",
+      entityType: "Devis",
+      entityId: id,
+      devisId: id,
+      details: {
+        numero: devis.numero,
+        niveauVerrou: verrou.niveau,
+        ...(champsSignales.length > 0 && {
+          modificationSurFacturesEmises: { pieces: verrou.pieces, champs: champsSignales },
+        }),
+        champs: avantApres,
+        ...(input.description !== undefined && input.description !== existing.description && { descriptionModifiee: true }),
+        ...(input.notes !== undefined && input.notes !== existing.notes && { notesModifiees: true }),
+        ...(input.sections && {
+          sections: {
+            avant: { sections: existing.sections.length, lignes: nbLignes(existing.sections) },
+            apres: { sections: devis.sections.length, lignes: nbLignes(devis.sections) },
+          },
+        }),
+      },
+    });
+
     return Response.json({ data: devis });
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -337,6 +407,23 @@ export async function DELETE(
     }
 
     await prisma.devis.delete({ where: { id } });
+    // AuditLog sans devisId : ON DELETE SET NULL l'effacerait aussitôt ;
+    // l'id du devis vit dans entityId.
+    await logAudit({
+      companyId: user.companyId,
+      userId: user.id,
+      userName: user.name,
+      action: "DEVIS_SUPPRIME",
+      entityType: "Devis",
+      entityId: id,
+      details: {
+        numero: existing.numero,
+        clientId: existing.clientId,
+        objet: existing.objet,
+        totalHt: existing.totalHt,
+        statut: existing.statut,
+      },
+    });
     return Response.json({ success: true });
   } catch (err) {
     return handleAuthError(err);

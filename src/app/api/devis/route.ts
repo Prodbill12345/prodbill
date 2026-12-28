@@ -1,4 +1,5 @@
 import { requireAuth, handleAuthError } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { calculerDevis } from "@/lib/calculations";
 import {
@@ -171,6 +172,18 @@ export async function POST(req: Request) {
         client: true,
         sections: { include: { lignes: true }, orderBy: { ordre: "asc" } },
       },
+    });
+
+    // IMMUABILITE-FACTURE commit 2 : AuditLog DEVIS_CREE.
+    await logAudit({
+      companyId: user.companyId,
+      userId: user.id,
+      userName: user.name,
+      action: "DEVIS_CREE",
+      entityType: "Devis",
+      entityId: devis.id,
+      devisId: devis.id,
+      details: { numero: devis.numero, clientId: devis.clientId, objet: devis.objet, totalHt: devis.totalHt },
     });
 
     return Response.json({ data: devis }, { status: 201 });

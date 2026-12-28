@@ -59,6 +59,19 @@ export async function PUT(
       input.dateEmission !== undefined &&
       newDateEmissionIso !== existingDateEmissionIso;
     const isPostEmission = existing.statut !== "BROUILLON";
+    // IMMUABILITE-FACTURE commit 2 (décision C-ECHEANCE) : date d'émission
+    // figée après émission. Comparée en UTC et en heure de Paris, pour ne
+    // pas refuser un renvoi de la même date.
+    if (
+      dateEmissionChanged &&
+      isPostEmission &&
+      !(existing.dateEmission && newDateEmissionIso === parisYmd(existing.dateEmission))
+    ) {
+      return Response.json(
+        { error: "La date d'émission d'une facture émise ne peut plus être modifiée." },
+        { status: 400 }
+      );
+    }
 
     // C-DATE-PAIEMENT : date réelle du paiement, modifiable après coup (pas
     // une mention figée). Contrôlée seulement si elle change : les factures

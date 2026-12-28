@@ -2,6 +2,8 @@ import { requireAuth, handleAuthError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { optionalEmailField, normalizeOptionalEmail } from "@/lib/optional-email";
+import { logAudit } from "@/lib/audit";
+import { clientAvantApres, FACTURES_CLIENT_EN_DIRECT } from "@/lib/client-audit";
 
 const UpdateClientSchema = z.object({
   name: z.string().min(1).optional(),
@@ -80,6 +82,28 @@ export async function PUT(
         }),
       },
     });
+
+    // IMMUABILITE-FACTURE commit 2 : AuditLog CLIENT_MODIFIE (avant / après).
+    const champs = clientAvantApres(existing, client);
+    if (Object.keys(champs).length > 0 || (input.notes !== undefined && input.notes !== existing.notes)) {
+      const facturesEnDirect = await prisma.facture.count({
+        where: { companyId: user.companyId, clientId: id, ...FACTURES_CLIENT_EN_DIRECT },
+      });
+      await logAudit({
+        companyId: user.companyId,
+        userId: user.id,
+        userName: user.name,
+        action: "CLIENT_MODIFIE",
+        entityType: "Client",
+        entityId: id,
+        details: {
+          nom: client.name,
+          champs,
+          ...(input.notes !== undefined && input.notes !== existing.notes && { notesModifiees: true }),
+          facturesEmisesEnDirect: facturesEnDirect,
+        },
+      });
+    }
 
     return Response.json({ data: client });
   } catch (err) {

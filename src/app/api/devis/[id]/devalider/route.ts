@@ -18,7 +18,8 @@ export async function POST(
 
     const devis = await prisma.devis.findFirst({
       where: { id, companyId: user.companyId },
-      include: { _count: { select: { factures: true } } },
+      // IMMUABILITE-FACTURE commit 2 : les récaps (FactureDevis) comptent aussi.
+      include: { _count: { select: { factures: true, factureLinks: true } } },
     });
 
     if (!devis) {
@@ -32,7 +33,7 @@ export async function POST(
       );
     }
 
-    if (devis._count.factures > 0) {
+    if (devis._count.factures > 0 || devis._count.factureLinks > 0) {
       return Response.json(
         { error: "Impossible de dévalider : une facture a déjà été créée depuis ce devis" },
         { status: 400 }

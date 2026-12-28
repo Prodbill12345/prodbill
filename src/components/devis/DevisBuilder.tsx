@@ -219,11 +219,17 @@ interface DevisBuilderProps {
    */
   historicalImportWarning?: boolean;
   /**
-   * True si une facture (mono ou récap) est liée au devis : les sections ne
-   * peuvent plus être réordonnées (même règle que le changement de client,
-   * cf. src/lib/devis-sections.ts).
+   * IMMUABILITE-FACTURE commit 2 — verrou métier calculé côté serveur
+   * (src/lib/devis-verrou.ts). La route PUT applique la même règle.
    */
-  sectionsReorderLocked?: boolean;
+  verrou?: {
+    niveau: "LIBRE" | "ACOMPTE" | "COMPLET" | "HISTORIQUE";
+    bandeau: string | null;
+    clientVerrouille: boolean;
+    montantsVerrouilles: boolean;
+    objetVerrouille: boolean;
+    ordreSectionsVerrouille: boolean;
+  };
 }
 
 export function DevisBuilder({
@@ -234,8 +240,11 @@ export function DevisBuilder({
   devisId,
   initialData,
   historicalImportWarning = false,
-  sectionsReorderLocked = false,
+  verrou,
 }: DevisBuilderProps) {
+  // Montants verrouillés : sections grisées, réordonnancement compris.
+  const montantsVerrouilles = !!verrou?.montantsVerrouilles;
+  const sectionsReorderLocked = !!verrou?.ordreSectionsVerrouille || montantsVerrouilles;
   const router = useRouter();
   // min / max des <input type="date"> (C-DATES-GARDE-FOU) : le sélecteur
   // du navigateur reste dans les bornes ; la saisie clavier est refusée par
@@ -560,6 +569,18 @@ export function DevisBuilder({
         </div>
       )}
 
+      {/* IMMUABILITE-FACTURE commit 2 : avertissement (variante « avertir ») —
+          liste les factures émises concernées. */}
+      {verrou?.bandeau && (
+        <div
+          role="status"
+          className="col-span-3 sticky top-0 z-30 rounded-[var(--radius-card)] px-5 py-4 flex items-start gap-3 text-sm text-brand-ink border bg-status-partial-bg border-status-partial-bg"
+        >
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={2} />
+          <p className="leading-relaxed">{verrou.bandeau}</p>
+        </div>
+      )}
+
       {/* Colonne principale (2/3) */}
       <div className="col-span-2 space-y-5">
         {/* En-tête du devis */}
@@ -576,6 +597,8 @@ export function DevisBuilder({
                 return (
                   <select
                     {...clientIdField}
+                    disabled={!!verrou?.clientVerrouille}
+                    title={verrou?.clientVerrouille ? "Client verrouillé : une facture existe pour ce devis" : undefined}
                     onChange={(e) => {
                       if (e.target.value === "__nouveau__") {
                         // Ouverture en modal pour ne pas perdre le state
@@ -715,6 +738,8 @@ export function DevisBuilder({
               </label>
               <input
                 {...register("objet")}
+                readOnly={!!verrou?.objetVerrouille}
+                title={verrou?.objetVerrouille ? "Objet verrouillé : il est imprimé sur une facture émise" : undefined}
                 placeholder="Ex : Production du spot TV Marque X"
                 className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
               />
@@ -803,6 +828,7 @@ export function DevisBuilder({
         {/* Taux */}
         <div className="bg-brand-paper rounded-[var(--radius-card)] border border-brand-rule p-6">
           <h3 className="font-semibold text-brand-ink mb-4">Taux appliqués</h3>
+          <fieldset disabled={montantsVerrouilles} className="contents">
           <div className="grid grid-cols-5 gap-3">
             {[
               { name: "tauxCsComedien" as const, label: "CS Comédiens" },
@@ -834,6 +860,7 @@ export function DevisBuilder({
               />
             </div>
           </div>
+          </fieldset>
           <p className="text-xs text-brand-ink-muted mt-2 flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 shrink-0" />
             Entrez le pourcentage (ex : 5 pour 5%, accepte 5,5 ou 5.5)
@@ -891,8 +918,8 @@ export function DevisBuilder({
           )}
         </div>
 
-        {/* Sections */}
-        <div className="space-y-3">
+        {/* Sections — grisées si les montants sont verrouillés */}
+        <fieldset disabled={montantsVerrouilles} className="space-y-3 min-w-0">
           <DndContext
             id="devis-sections-dnd"
             sensors={sectionSensors}
@@ -944,7 +971,7 @@ export function DevisBuilder({
             <Plus className="w-4 h-4" />
             Ajouter une section
           </button>
-        </div>
+        </fieldset>
 
         {/* Remise exceptionnelle */}
         <div className="bg-brand-paper rounded-[var(--radius-card)] border border-brand-rule p-6">
@@ -952,7 +979,7 @@ export function DevisBuilder({
             Remise exceptionnelle
           </label>
           <p className="text-xs text-brand-ink-muted mb-3">Montant déduit du Total HT — TVA et TTC recalculés</p>
-          <div className="flex items-center gap-2 max-w-xs">
+          <fieldset disabled={montantsVerrouilles} className="flex items-center gap-2 max-w-xs">
             <input
               {...register("remise")}
               type="number"
@@ -962,7 +989,7 @@ export function DevisBuilder({
               className="w-full px-3 py-2 border border-brand-rule rounded-[var(--radius-control)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
             />
             <span className="text-sm text-brand-ink-muted shrink-0">€</span>
-          </div>
+          </fieldset>
         </div>
 
         {/* Notes */}

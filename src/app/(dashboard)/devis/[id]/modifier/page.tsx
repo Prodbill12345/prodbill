@@ -7,7 +7,8 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { DevisBuilder } from "@/components/devis/DevisBuilder";
 import { toDateInputValue } from "@/lib/date-saisie";
-import { isDevisFactureLocked } from "@/lib/devis-sections";
+import { chargerDevisVerrou } from "@/lib/devis-verrou-db";
+import { devisVerrouBandeau } from "@/lib/devis-verrou";
 
 export default async function ModifierDevisPage({
   params,
@@ -30,13 +31,13 @@ export default async function ModifierDevisPage({
         include: { lignes: { orderBy: { ordre: "asc" } } },
         orderBy: { ordre: "asc" },
       },
-      // C-DEVIS-SECTIONS-REORDER : facture mono OU récap (#99) → sections
-      // non réordonnables (même règle que le changement de client).
-      _count: { select: { factures: true, factureLinks: true } },
     },
   });
 
   if (!devis) notFound();
+
+  // IMMUABILITE-FACTURE commit 2 : verrou métier (même calcul que la route PUT).
+  const verrou = await chargerDevisVerrou(prisma, user.companyId, id);
 
   const [clients, agents, comediens] = await Promise.all([
     db.client.findMany({
@@ -128,10 +129,14 @@ export default async function ModifierDevisPage({
         defaultTaux={defaultTaux}
         devisId={id}
         initialData={initialData}
-        sectionsReorderLocked={isDevisFactureLocked({
-          facturesCount: devis._count.factures,
-          factureLinksCount: devis._count.factureLinks,
-        })}
+        verrou={{
+          niveau: verrou.niveau,
+          bandeau: devisVerrouBandeau(verrou),
+          clientVerrouille: !verrou.clientModifiable,
+          montantsVerrouilles: verrou.montantsVerrouilles,
+          objetVerrouille: verrou.objetVerrouille,
+          ordreSectionsVerrouille: verrou.ordreSectionsVerrouille,
+        }}
         historicalImportWarning={isHistoricalImport(
           { createdAt: devis.createdAt, updatedAt: devis.updatedAt },
           { name: company.name }

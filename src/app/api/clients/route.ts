@@ -1,4 +1,5 @@
 import { requireAuth, handleAuthError } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { optionalEmailField, normalizeOptionalEmail } from "@/lib/optional-email";
@@ -47,6 +48,17 @@ export async function POST(req: Request) {
         ...input,
         email: normalizeOptionalEmail(input.email), // "" → null
       },
+    });
+
+    // IMMUABILITE-FACTURE commit 2 : AuditLog CLIENT_CREE.
+    await logAudit({
+      companyId: user.companyId,
+      userId: user.id,
+      userName: user.name,
+      action: "CLIENT_CREE",
+      entityType: "Client",
+      entityId: client.id,
+      details: { nom: client.name, siret: client.siret },
     });
 
     return Response.json({ data: client }, { status: 201 });

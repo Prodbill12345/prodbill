@@ -7,54 +7,14 @@
  * sections avec cet ordre, et toutes les lectures (builder, fiche, PDF devis,
  * PDF facture) trient par `ordre`. Réordonner = réordonner le tableau.
  *
- * Verrou : une facture lit ses sections EN DIRECT sur le devis source (pas de
- * lignes figées à l'émission, cf. SNAPSHOT-FACTURE-LIGNES). Réordonner le
- * devis d'une facture déjà créée modifierait donc le PDF d'une pièce émise.
- * Même règle que le changement de client (FIX-CLIENT-CHANGE-ENVOYE) : bloqué
- * dès qu'une facture mono OU récap (#99) est liée au devis.
+ * Verrou : réglé par le verrou métier (src/lib/devis-verrou.ts,
+ * IMMUABILITE-FACTURE commit 2) — ordre verrouillé si une facture émise
+ * non figée relit le devis, ou si les montants sont verrouillés.
  */
-
-/** Une facture (mono via Devis.factures, ou récap via FactureDevis) existe. */
-export function isDevisFactureLocked(params: {
-  facturesCount: number;
-  factureLinksCount?: number;
-}): boolean {
-  return params.facturesCount > 0 || (params.factureLinksCount ?? 0) > 0;
-}
 
 /** Message de refus : même formulation que pour le changement de client. */
 export const SECTIONS_REORDER_BLOCKED_MESSAGE =
-  "Impossible de réordonner les sections : une facture a déjà été créée depuis ce devis.";
-
-export type SectionReorderDecision =
-  | "no-change" // ordre relatif des sections existantes inchangé
-  | "allowed" // réordonnancement autorisé
-  | "blocked-factures"; // une facture (mono OU récap) existe déjà
-
-/**
- * Compare l'ordre des sections existantes (ids en base, triés par `ordre`) à
- * l'ordre reçu (`sourceId` de chaque section du payload). Les sections
- * nouvelles (sans sourceId) et supprimées ne comptent pas : seul l'ordre
- * relatif des sections conservées fait foi. Ajouter une section en fin de
- * liste ou en supprimer une n'est donc pas un réordonnancement.
- */
-export function evaluateSectionReorder(params: {
-  existingSectionIds: string[];
-  incomingSourceIds: (string | null | undefined)[];
-  facturesCount: number;
-  factureLinksCount?: number;
-}): SectionReorderDecision {
-  const known = new Set(params.existingSectionIds);
-  const kept = params.incomingSourceIds.filter(
-    (id): id is string => typeof id === "string" && known.has(id)
-  );
-  const keptSet = new Set(kept);
-  const expected = params.existingSectionIds.filter((id) => keptSet.has(id));
-  const reordered = kept.some((id, i) => id !== expected[i]);
-
-  if (!reordered) return "no-change";
-  return isDevisFactureLocked(params) ? "blocked-factures" : "allowed";
-}
+  "Ordre des sections verrouillé : une facture émise relit ce devis.";
 
 /** Déplace l'élément d'index `from` vers `to` (copie, bornes ignorées). */
 export function moveItem<T>(items: T[], from: number, to: number): T[] {

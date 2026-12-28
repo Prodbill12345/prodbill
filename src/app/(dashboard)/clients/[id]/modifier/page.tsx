@@ -2,7 +2,8 @@ import { scopedPrisma } from "@/lib/scoped-prisma";
 import { getCurrentUser } from "@/lib/auth-context";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { AlertTriangle, ChevronLeft } from "lucide-react";
+import { clientBandeauFactures, FACTURES_CLIENT_EN_DIRECT } from "@/lib/client-audit";
 import { ClientForm } from "@/components/clients/ClientForm";
 
 export default async function ModifierClientPage({
@@ -18,6 +19,12 @@ export default async function ModifierClientPage({
   const client = await db.client.findFirst({ where: { id } });
   if (!client) notFound();
 
+  // IMMUABILITE-FACTURE commit 2 : factures émises avant le gel, qui relisent
+  // encore cette fiche en direct.
+  const bandeau = clientBandeauFactures(
+    await db.facture.count({ where: { clientId: id, ...FACTURES_CLIENT_EN_DIRECT } })
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -32,6 +39,15 @@ export default async function ModifierClientPage({
           Modifier le client
         </h1>
       </div>
+      {bandeau && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-[var(--radius-card)] border border-status-partial-bg bg-status-partial-bg px-5 py-4 text-sm text-brand-ink"
+        >
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={2} />
+          <p>{bandeau}</p>
+        </div>
+      )}
       <ClientForm
         initialData={{
           id: client.id,
